@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { settleDelivery } from "./delivery.mjs";
 import { sessionIdFrom } from "./executors.mjs";
-import { interruptedRun, retrySteps } from "./lifecycle.mjs";
+import { failedOnBase, interruptedRun, retrySteps } from "./lifecycle.mjs";
 import { complete, fail, MESSAGES, next, step } from "./output.mjs";
 import { dropBoxes, readRun, readText, runPath, updateRun } from "./state.mjs";
 import { jobDead, killSupervised, readJob, withJobLock, writeJob } from "./supervisor.mjs";
@@ -75,5 +75,5 @@ export async function poll(opts, probe, expired) {
 export function summarize(result) {
   if (!result.body.run?.id) return result;
   const { main_snapshot, agent_files, git_dir, symlinks, stderr_tail, verification, ...summary } = result.body.run;
-  return { ...result, body: { ...result.body, run: result.body.verification || !verification ? summary : { ...summary, verification } } };
+  return { ...result, body: { ...result.body, ...failedOnBase({ ...result.body.run, verification: verification || result.body.verification }), run: result.body.verification || !verification ? summary : { ...summary, verification } } };
 }

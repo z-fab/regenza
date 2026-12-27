@@ -1603,11 +1603,14 @@ test("the verifier blocks writes to the main checkout and rejects changes in the
   const repo = makeRepo("isolated");
   const env = { ORCHESTRATOR_CODEX_BIN: writeFake("ok") };
   const outside = path.join(repo, "leaked.txt");
-  for (const [id, target, error] of [["escape", outside, "checks_failed"], ["mutation", "from-executor.txt", "verification_mutated"]]) {
+  for (const [id, target, error] of [["escape", outside, "acceptance_cannot_run"], ["mutation", "from-executor.txt", "verification_mutated"]]) {
     const file = task(repo, { id, acceptance: [[process.execPath, "-e", "require('fs').writeFileSync(process.argv[1], 'new')", target]] });
     const planned = run(["plan", "--repo", repo, "--task", file], env);
-    const result = run(["run", "--repo", repo, "--approved", planned.body.plan_id], env);
-    assert(result.body.error === error, JSON.stringify(result.body));
+    const start = ["run", "--repo", repo, "--approved", planned.body.plan_id];
+    // It is already stopped on the base; the flag takes it to the end, where it is stopped again.
+    if (id === "escape") assert(run(start, env).body.error === error && !fs.existsSync(outside), "escape on the base");
+    const result = run(id === "escape" ? [...start, "--ignore-environment"] : start, env);
+    assert(result.body.error === error && result.body.run, JSON.stringify(result.body));
     if (id === "mutation") assert(JSON.stringify(result.body.mutated) === JSON.stringify(["from-executor.txt"]), JSON.stringify(result.body));
     assert(!fs.existsSync(outside));
     // The criterion wrote to a copy: the work in the worktree is as the executor left it.

@@ -171,8 +171,37 @@ export function outputTail(stdout, stderr, max = 1500) {
   return `${out.slice(-room)}\n${err.slice(-(max - Math.min(out.length, room) - 1))}`;
 }
 
-// The criterion never ran because the sandbox failed.
-export const sandboxFailed = check => !check.timed_out && (check.exit_code === null || /sandbox-exec:|sandbox_apply:|^bwrap:/m.test(check.detail || ""));
+// The sandbox started, but the program of the criterion did not.
+const NOT_STARTED = /^(?:sandbox-exec: execvp\(\) of '(.+)' failed|bwrap: execvp (.+)): /m;
+
+// The criterion never ran because the sandbox failed. One that a signal stopped (a crash) did run.
+export const sandboxFailed = check => !check.timed_out && ((check.exit_code === null && !check.signal)
+  || (/sandbox-exec:|sandbox_apply:|^bwrap:/m.test(check.detail || "") && !NOT_STARTED.test(check.detail)));
+
+// A command that is not installed. A path that does not exist is not one: the task may still create it.
+function commandMissing({ exit_code, detail }) {
+  const [, mac, linux] = NOT_STARTED.exec(detail) || [];
+  const name = mac ?? linux;
+  if (name !== undefined) return !name.includes("/") && /No such file/.test(detail);
+  return exit_code === 127 && (/(?:^|: )[^\s:/]+: (?:command )?not found$/m.test(detail) || /^env: ['‘"]?[^\s:/'’"]+['’"]?: No such file or directory$/m.test(detail));
+}
+
+// Only the forms in which the system and the runtimes report it: a test about permissions may name the same
+// errors in a sentence. On Linux, what is outside the sandbox is read-only.
+const DENIED = [
+  /\bE(?:PERM|ACCES|ROFS): /, // Node: "EPERM: operation not permitted, open"
+  /^\s*code: 'E(?:PERM|ACCES|ROFS)'/m, // Node, when it prints the error object
+  /^npm (?:ERR!|error) code E(?:PERM|ACCES|ROFS)$/m,
+  /\b(?:PermissionError|OSError): \[Errno (?:1|13|30)\]/, // Python
+  /: (?:[Oo]peration not permitted|[Pp]ermission denied|[Rr]ead-only file system)(?: \(os error \d+\))?\s*$/m, // Shell, Go and Rust
+];
+
+// The criterion failed because of where it runs, and not because of the code: another attempt does not help.
+export function environmentFailed(check) {
+  if (check.exit_code === 0 || check.timed_out) return false;
+  const detail = check.detail || "";
+  return sandboxFailed(check) || commandMissing({ ...check, detail }) || DENIED.some((form) => form.test(detail));
+}
 
 // A process that was being forked when the signal came escapes it: repeats until the group is gone.
 export function killWholeGroup(pid) {
@@ -202,8 +231,9 @@ export function runChecks(run, { all = false, source } = {}) {
       if (result.pid) killWholeGroup(result.pid);
       // A timeout is a criterion failure, not a sandbox failure.
       const timedOut = result.error?.code === "ETIMEDOUT";
-      const detail = timedOut ? `Timed out after ${timeout / 1000} s and was stopped.` : result.error?.message || outputTail(result.stdout, result.stderr);
-      checks.push({ argv, exit_code: result.status, duration_ms: Date.now() - start, ...(timedOut && { timed_out: true }), ...(result.status !== 0 && { detail }) });
+      const signal = !timedOut && !result.error && result.signal;
+      const detail = timedOut ? `Timed out after ${timeout / 1000} s and was stopped.` : result.error?.message || [outputTail(result.stdout, result.stderr), signal && `Stopped by ${signal}.`].filter(Boolean).join("\n");
+      checks.push({ argv, exit_code: result.status, duration_ms: Date.now() - start, ...(timedOut && { timed_out: true }), ...(signal && { signal }), ...(result.status !== 0 && { detail }) });
       if (result.status !== 0 && !all) break;
     }
     return checks;

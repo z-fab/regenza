@@ -114,6 +114,7 @@ Every command prints one JSON object to stdout.
 | `hidden_test_conflict` | Each path in `paths` already has a hidden test from the plan or from another run. Have the tests written in another path. |
 | `tests_run_not_verified`, `no_test_files` | Fix the run passed in `--with-tests-from`. |
 | `checks_failed` | Read `run.verification.checks` and retry. |
+| `acceptance_cannot_run` | The environment stopped a criterion. On the base (`criteria`), show the error to the user and fix the criterion or the setup in a new plan; `--ignore-environment` only if they say it is a false alarm. After the work is done, propose other criteria with `amend --acceptance`. See [contract.md](contract.md#acceptance-criteria). |
 | `acceptance_timeout` | Fix what blocks the criterion, or split it. |
 | `submodule_changed` | The diff changes a submodule or adds a nested repository (`files`). `deliver` does not write those: retry so the executor undoes it, and update the submodule by hand. |
 | `verification_mutated` | The criteria wrote to `mutated` or `main_changed`. Change the test. |

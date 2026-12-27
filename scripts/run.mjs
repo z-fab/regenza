@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCriteria } from "./acceptance.mjs";
+import { environmentFailed } from "./checks.mjs";
 import {
   agyOutcome, answerFrom, canaryNext, claudeOutcome, commandFor, effectiveModel, errorEvents, insideClaudeCode, sessionIdFrom, sessionLost,
   sessionToResume
@@ -16,7 +17,7 @@ import { suggestDecizo } from "./decizo.mjs";
 import { agentConfigChanges, agentConfigOnDisk, blockedRun, budget, handoffNext, interruptedRun, nextAction, retryNext, retrySteps, runningState, stopRun, unusableRun } from "./lifecycle.mjs";
 import { blockingPool, detectAuth, detectLimit, markLimited, modelFailure } from "./limits.mjs";
 import { learnedFrom, mergeLearned, notesOn } from "./notes.mjs";
-import { complete, errorResult, fail, next, step } from "./output.mjs";
+import { cannotRun, complete, errorResult, fail, next, step } from "./output.mjs";
 import { readPlan } from "./plan.mjs";
 import { active, phase, runBounded, supervising } from "./process.mjs";
 import { sameBase } from "./follow.mjs";
@@ -69,10 +70,18 @@ function checkPrepare(top, task) {
   return { base, dirty, worktree, links, symlinks, context: contextFiles(top, task.context_files) };
 }
 
-// The acceptance criteria on the base, before the executor: one that already passes proves nothing about the task.
-function baselineOf(run, worktree, gitDir) {
+// The acceptance criteria on the base, before the executor: one that already passes proves nothing about the
+// task, and one that the environment stops would waste the run.
+function baselineOf(run, worktree, gitDir, { approved, groupPlan, ignoreEnvironment }) {
   phase("baseline");
   const { checks } = runCriteria(run, worktree, { gitDir, all: true });
+  const denied = checks.filter(environmentFailed);
+  if (denied.length && !ignoreEnvironment) {
+    fail("acceptance_cannot_run", `${cannotRun(denied)} The executor did not start and no attempt was used.`, { exit: 8,
+      criteria: denied.map(({ argv, exit_code, detail }) => ({ argv, exit_code, detail })),
+      next_action: [step.plan("Show the error to the user. Then fix the criterion or the setup in a new plan, which may use the same id."),
+        next(`run --approved ${groupPlan || approved} --ignore-environment`, "Only if the user says it is a false alarm: goes on with the same plan.")] });
+  }
   const passing = checks.filter((check) => check.exit_code === 0).map((check) => check.argv);
   const warnings = passing.length ? [{ code: "acceptance_passes_on_base", criteria: passing,
     message: `Already passes in the base, before any change: ${passing.map((argv) => JSON.stringify(argv)).join(", ")}. Such a criterion does not prove the task was done.` }] : [];
@@ -117,7 +126,7 @@ function prepare(opts) {
       if (!snapshotDiff(mainSnapshot, snapshot(top)).clean) {
         fail("prepare_changed_main", "Prepare changed the main checkout.");
       }
-      const measured = baselineOf({ ...task, repo: top }, worktree, gitDir);
+      const measured = baselineOf({ ...task, repo: top }, worktree, gitDir, opts);
       baseline = measured.baseline;
       agentFiles = agentConfigOnDisk(worktree);
       warnings = [...submoduleWarnings(worktree), ...measured.warnings];
@@ -150,6 +159,7 @@ function prepare(opts) {
       acceptance: task.acceptance || [],
       ...(task.tests ? { tests: task.tests } : {}),
       baseline,
+      ...(opts.ignoreEnvironment ? { environment_ignored: true } : {}),
       agent_files: agentFiles,
       timeout_sec: task.timeout_sec || 3600,
       writes_used: 0,
@@ -440,7 +450,10 @@ async function execute(opts) {
 // run: checks what can be checked at once, starts the supervisor and returns the id. --wait waits for the end.
 export async function launch(opts) {
   assertFlag(opts, "wait");
+  assertFlag(opts, "ignore-environment");
   const again = opts.run !== undefined;
+  const ignoreEnvironment = opts["ignore-environment"] === true;
+  if (again && ignoreEnvironment) fail("invalid_arguments", "--ignore-environment goes with run --approved <plan_id>: the criteria run on the base only once.", { flag: "--ignore-environment" });
   if (again && opts.approved !== undefined) fail("invalid_arguments", "Use run --approved <plan_id> or run --run <id>, not both.", { flag: "--approved" });
   const repo = repoTop(opts.repo || process.cwd());
   const task = again ? readRun(repo, opts.run) : readPlan(opts).task;
@@ -452,7 +465,11 @@ export async function launch(opts) {
   if (jobActive(current)) return busy(current);
   if (!again) checkPrepare(repo, task);
   if (task.executor === "claude" && insideClaudeCode() && (!again || task.plan_id)) {
-    const result = await execute(again ? { repo, run: id } : { repo, approved: opts.approved });
+    const result = await execute(again ? { repo, run: id } : { repo, approved: opts.approved, groupPlan: opts.groupPlan, ignoreEnvironment }).catch((error) => {
+      // A candidate that did not get to have a run stays in the group, with why.
+      if (task.group && !fs.existsSync(runPath(repo, id))) withJobLock(repo, id, () => finishJob(repo, { id, repo, group: task.group, allowed_paths: task.allowed_paths }, errorResult(error)));
+      throw error;
+    });
     if (!result.code) dropJob(repo, id);
     await suggestDecizo(result.body.run, result, runsFor);
     return result;
@@ -466,7 +483,7 @@ export async function launch(opts) {
   const started = withJobLock(repo, id, () => {
     const other = readJob(repo, id);
     if (jobActive(other)) return busy(other);
-    spawnSupervisor(repo, SELF, { id, repo, ...(task.group ? { group: task.group } : {}), allowed_paths: task.allowed_paths, ...(again ? {} : { approved: opts.approved }) });
+    spawnSupervisor(repo, SELF, { id, repo, ...(task.group ? { group: task.group } : {}), allowed_paths: task.allowed_paths, ...(again ? {} : { approved: opts.approved, ...(opts.groupPlan ? { group_plan: opts.groupPlan } : {}), ...(ignoreEnvironment ? { ignore_environment: true } : {}) }) });
     return null;
   });
   if (started) return started;
@@ -485,7 +502,7 @@ export async function supervise(opts) {
   Object.assign(supervising, { repo, job });
   let result;
   try {
-    result = await execute(job.approved ? { repo, approved: job.approved } : { repo, run: id });
+    result = await execute(job.approved ? { repo, approved: job.approved, groupPlan: job.group_plan, ignoreEnvironment: job.ignore_environment } : { repo, run: id });
     await suggestDecizo(result.body.run, result, runsFor);
   } catch (error) {
     result = errorResult(error);
@@ -506,7 +523,7 @@ async function launchGroup(repo, plan, opts) {
   const native = (item) => Number(item.executor === "claude" && insideClaudeCode());
   const runs = [];
   for (const item of [...plan.candidates].sort((a, b) => native(a) - native(b))) {
-    const { code, body } = complete(await launch({ repo, approved: item.plan_id }).catch(errorResult));
+    const { code, body } = complete(await launch({ repo, approved: item.plan_id, groupPlan: opts.approved, ...(opts["ignore-environment"] === true ? { "ignore-environment": true } : {}) }).catch(errorResult));
     runs.push({ run: item.id, executor: item.executor, model: item.model, status: body.run?.status ?? body.status ?? "failed",
       ...(code ? { error: body.error, message: body.message } : {}), ...(body.run?.status === "handoff" ? { next_action: body.next_action } : {}) });
   }

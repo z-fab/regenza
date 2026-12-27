@@ -19,6 +19,16 @@ import { assertSetupCommand, computeDiffHash, contextFiles, resolveSha, submodul
 
 // Approved plan: contract, warnings and scope extension.
 
+function newCriteria(value) {
+  if (value === undefined) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fail("invalid_arguments", `--acceptance requires all the criteria as JSON, such as '[["npm","test"]]'.`, { flag: "--acceptance" });
+  }
+}
+
+// Changes what the user approved, for the work already done: more paths, or other criteria.
 export function amend(opts) {
   const repo = repoTop(opts.repo || process.cwd());
   return withLock(repo, () => {
@@ -27,24 +37,34 @@ export function amend(opts) {
     const blocked = blockedRun(run);
     if (blocked) return blocked;
     const paths = [...new Set([...run.allowed_paths, ...[opts["allow-path"] ?? []].flat()])];
-    if (paths.length === run.allowed_paths.length) fail("invalid_arguments", "Give --allow-path with a new path.", { flag: "--allow-path" });
-    checkTask({ brief: run.brief, allowed_paths: paths, acceptance: run.acceptance, ...(run.tests?.visible.length && { tests: { visible: run.tests.visible } }) });
+    const added = paths.filter((file) => !run.allowed_paths.includes(file));
+    if (opts["allow-path"] !== undefined && !added.length) fail("invalid_arguments", "Give --allow-path with a new path.", { flag: "--allow-path" });
+    const acceptance = newCriteria(opts.acceptance);
+    if (!acceptance && !added.length) fail("invalid_arguments", "Give --allow-path with a new path, or --acceptance with all the criteria.");
+    if (acceptance && run.group) fail("invalid_arguments", "The candidates of a best-of-n share the criteria: make a new plan to change them.", { flag: "--acceptance" });
+    const judged = { allowed_paths: paths, acceptance: acceptance ?? run.acceptance, tests: run.tests };
+    checkTask({ brief: run.brief, allowed_paths: paths, acceptance: judged.acceptance, ...(run.tests?.visible.length && { tests: { visible: run.tests.visible } }) });
+    if (acceptance && hash(acceptance) === hash(run.acceptance)) fail("invalid_arguments", "--acceptance has the criteria the run already has.", { flag: "--acceptance" });
     if (run.tests?.hidden.some((item) => paths.some((file) => !file.endsWith("/") && overlapsScope(item.target, file)))) {
       fail("hidden_test_exposed", "--allow-path names a hidden test, and the executor would read that path in the scope.", { flag: "--allow-path" });
     }
-    const added = paths.filter((file) => !run.allowed_paths.includes(file));
-    const proposal = { run: run.id, task_key: run.task_key, previous: run.allowed_paths,
-      allowed_paths: paths, diff_hash: computeDiffHash(run).diff_hash };
-    // Only what the user approves: the run, the new scope and the diff they saw.
-    const approval = hash({ run: run.id, allowed_paths: paths, diff_hash: proposal.diff_hash });
-    if (!opts.approved) return { code: 0, body: { proposal, approval,
-      next_action: next(`amend --run ${run.id} ${added.map((file) => `--allow-path ${quote(file)}`).join(" ")} --approved ${approval}`, "Only after the user approves the scope extension in the chat.") } };
-    if (opts.approved !== approval) return stopRun("approval_mismatch", next(`amend --run ${run.id} ${added.map((file) => `--allow-path ${quote(file)}`).join(" ")}`, "Shows the current proposal and its hash."), run);
+    const { diff_hash } = computeDiffHash(run);
+    const proposal = { run: run.id, task_key: run.task_key,
+      ...(added.length ? { previous: run.allowed_paths, allowed_paths: paths } : {}),
+      ...(acceptance ? { previous_acceptance: run.acceptance, acceptance } : {}), diff_hash };
+    // Only what the user approves: the run, what changes and the diff they saw. An earlier change makes it another
+    // proposal, so an old approval does not bring back what was replaced.
+    const approval = hash({ run: run.id, after: run.amendments?.length || 0, allowed_paths: paths, ...(acceptance ? { acceptance } : {}), diff_hash });
+    const command = [`amend --run ${run.id}`, ...added.map((file) => `--allow-path ${quote(file)}`), ...(acceptance ? [`--acceptance ${quote(JSON.stringify(acceptance))}`] : [])].join(" ");
+    const warnings = acceptance ? [...uncitedHidden(acceptance, run.tests?.hidden), ...missingFiles(repo, run.base_sha, { ...judged, risk: run.risk })] : [];
+    if (!opts.approved) return { code: 0, body: { proposal, approval, ...(warnings.length ? { warnings } : {}),
+      next_action: next(`${command} --approved ${approval}`, `Only after the user approves ${acceptance ? "the change in the chat, seeing the old and the new criteria and why. A new criterion was not tried on the base" : "the scope extension in the chat"}.`) } };
+    if (opts.approved !== approval) return stopRun("approval_mismatch", next(command, "Shows the current proposal and its hash."), run);
     const amendment = { ...proposal, approval, at: new Date().toISOString() };
-    const saved = writeRun(repo, { ...run, allowed_paths: paths, amendments: [...(run.amendments || []), amendment],
+    const saved = writeRun(repo, { ...run, allowed_paths: paths, acceptance: judged.acceptance, amendments: [...(run.amendments || []), amendment],
       verification: null, verdict: null, reviews: [],
       archived_reviews: [...(run.archived_reviews || []), ...(run.reviews || [])] });
-    return { code: 0, body: { amendment, budget: budget(repo, saved), next_action: step.verify(saved.id, "The scope changed: the previous verification and review no longer count.") } };
+    return { code: 0, body: { amendment, budget: budget(repo, saved), next_action: step.verify(saved.id, `The ${acceptance ? "criteria" : "scope"} changed: the previous verification and review no longer count.`) } };
   });
 }
 

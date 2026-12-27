@@ -55,7 +55,8 @@ export function inherit(repo, given, readContract) {
     if (task[field] !== undefined) fail("invalid_contract", `${field} does not go with follows.`, { field });
   }
   const run = deliveredBefore(repo, id);
-  const before = readContract(run);
+  // The criteria may have changed after the plan, with the ok of the user (amend).
+  const before = { ...readContract(run), acceptance: run.acceptance };
   const old = Object.fromEntries(INHERITED.filter((field) => before[field] !== undefined).map((field) => [field, before[field]]));
   // A model belongs to its executor.
   if (task.executor !== undefined && task.executor !== old.executor) {

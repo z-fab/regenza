@@ -7,6 +7,7 @@ import { errorResult, fail, MESSAGES, next, step } from "./output.mjs";
 import { readRun, runPath, runsFor, updateRun, validId } from "./state.mjs";
 import { jobActive, jobsFor, killSupervised, readJob, withJobLock } from "./supervisor.mjs";
 import { boundTo, computeDiffHash } from "./workspace.mjs";
+import { environmentFailed } from "./checks.mjs";
 
 // Best-of-n candidates and cancellation.
 
@@ -27,11 +28,14 @@ function groupMembers(repo, group) {
 // What the ranking needs to know about a finished candidate.
 function candidateResult({ id, job, run }) {
   const out = (error, message = MESSAGES[error]) => ({ run: id, eligible: false, error, message });
-  if (!run) return out(job?.result?.body.error || "failed", job?.result?.body.message);
+  if (!run) {
+    const { error, message, criteria, next_action } = job?.result?.body || {};
+    return { ...out(error || "failed", message), ...(criteria ? { criteria, next_action } : {}) };
+  }
   if (run.status === "cleaned") return out(run.delivered ? "already_delivered" : "worktree_removed");
   if (!run.verification?.passed) {
     const failed = run.verification?.checks.find((check) => check.exit_code !== 0);
-    if (failed) return { ...out("checks_failed", `Criterion ${JSON.stringify(failed.argv)} failed${failed.hidden ? " in a hidden test" : ""}.`), criterion: failed.argv, hidden: Boolean(failed.hidden) };
+    if (failed) return { ...out(environmentFailed(failed) ? "acceptance_cannot_run" : "checks_failed", `Criterion ${JSON.stringify(failed.argv)} failed${failed.hidden ? " in a hidden test" : ""}.`), criterion: failed.argv, hidden: Boolean(failed.hidden) };
     if (run.rejected) return out(run.rejected.error);
     return out(Object.hasOwn(MESSAGES, run.termination ?? "") ? run.termination : "verification_required");
   }

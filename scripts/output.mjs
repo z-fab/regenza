@@ -86,6 +86,7 @@ export const MESSAGES = {
   tests_run_not_verified: "The run that wrote the tests has not been verified yet.",
   no_test_files: "The given run has no test files in its diff.",
   checks_failed: "An acceptance criterion failed.",
+  acceptance_cannot_run: "An acceptance criterion failed because of the environment, and not because of the code.",
   acceptance_timeout: "An acceptance criterion timed out.",
   verification_required: "The current diff has not been verified.",
   verification_mutated: "The acceptance criteria changed files (mutated, main_changed). Make the tests write outside the diff, in a temporary or git-ignored directory.",
@@ -97,7 +98,7 @@ export const MESSAGES = {
   invalid_review: "The review does not follow the review schema.",
   review_invalidated: "The run changed during the review, so the review does not count.",
   full_review_required: "An incremental review does not apply. Do a complete review, without --follow-up.",
-  diff_changed_before_review: "The diff changed after the review was prepared.",
+  diff_changed_before_review: "The diff or the contract changed after the review was prepared.",
   visual_cap: "This run reached its limit of visual reviews. Show the images to the user.",
   // Ask
   claude_uses_agent_tool: "Inside Claude Code, Claude runs through the Agent tool (subagent regenza:review).",
@@ -145,6 +146,8 @@ export class RegenzaError extends Error {
     this.body = body;
   }
 }
+
+export const cannotRun = (checks) => `${MESSAGES.acceptance_cannot_run} It seems unable to run in the sandbox: ${checks.map(({ argv }) => JSON.stringify(argv)).join(", ")}.`;
 
 export function fail(code, message, body) {
   throw new RegenzaError(code, message, body);

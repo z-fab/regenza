@@ -277,8 +277,8 @@ async function reviewRun(opts) {
       const out = path.join(box, "review.json");
       fs.writeFileSync(promptFile, prompt, { mode: 0o600 });
       handedOff = true;
-      return { code: 0, body: { review: null, ...omittedWarning(omitted), handoff: { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regenza:review", prompt_file: promptFile, record_file: out, diff_hash: before, independence: spec.independence },
-        next_action: next(`review --run ${run.id} --record ${quote(out)}${spec.model ? ` --model ${spec.model}` : ""} --diff-hash ${before}`,
+      return { code: 0, body: { review: null, ...omittedWarning(omitted), handoff: { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regenza:review", prompt_file: promptFile, record_file: out, diff_hash: reviewedHash(run, before), independence: spec.independence },
+        next_action: next(`review --run ${run.id} --record ${quote(out)}${spec.model ? ` --model ${spec.model}` : ""} --diff-hash ${reviewedHash(run, before)}`,
           `${agentCall("regenza:review", spec.model, promptFile)} Store the JSON it returns in ${out} and record it with this command.`) } };
     }
     outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental ? box : null, prompt, schema: schemaFor(repo, REVIEW_SCHEMA), images }, {
@@ -336,6 +336,9 @@ function storeReview(repo, run, { label, spec, before, tree, paths, report, cove
   return { code: 0, body: { review: entry, report, ...(warnings.length ? { warnings } : {}), message: "Check each finding in the code before deciding.", next_action: independenceProblem(saved, entry, { diff_hash: before })?.body.next_action || step.decide(saved.id), run: { id: saved.id, diff_hash: saved.diff_hash } } };
 }
 
+// What a subagent reviewed: the diff and, after an amend, which version of the contract.
+const reviewedHash = (run, diff_hash) => (run.amendments?.length ? `${diff_hash}.${run.amendments.length}` : diff_hash);
+
 const recordNext = (run, opts, why) => next(`review --run ${run.id} --record ${quote(opts.record)}${opts.model ? ` --model ${opts.model}` : ""} --diff-hash ${opts["diff-hash"]}`, why);
 
 // Review by a Claude subagent (Agent tool inside Claude Code), recorded as a review of the run: the
@@ -355,7 +358,7 @@ function recordReview(opts, repo, run) {
   const guard = guardStatus(run);
   if (!guard.ok) return guardFailed(run, guard, { code: 5 });
   const current = computeDiffHash(run);
-  if (opts["diff-hash"] !== current.diff_hash) {
+  if (opts["diff-hash"] !== reviewedHash(run, current.diff_hash)) {
     return stopRun("diff_changed_before_review", step.review(run.id, "Generates another prompt for the subagent, with the current diff."), run);
   }
   let report;

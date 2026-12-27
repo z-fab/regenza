@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 — 2026-12-27
+
+### Added
+- `run` stops before the executor when the environment stops a criterion (denied permission, missing command), with `acceptance_cannot_run` and the end of the error. No attempt is used. `run --approved <plan_id> --ignore-environment` goes on when it is a false alarm.
+- `amend --acceptance '<json>'` changes the criteria of work already done, after the user's ok. The work is verified again and not redone, and an adjustment inherits the new criteria.
+- `failed_on_base` shows the coordinator why each criterion failed before the work, until the verification passes.
+
+### Changed
+- When the environment stops a criterion in the last verification, the next step is to change the criterion, and not another attempt of the executor.
+
+### Fixed
+- A criterion whose command is not installed was reported as `verification_unavailable`, as if the sandbox had failed.
+
 ## 2.1.0 — 2026-12-27
 
 ### Added

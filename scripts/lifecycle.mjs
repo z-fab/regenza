@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { contentHash, tamperError } from "./acceptance.mjs";
-import { reviewRequired, scopeError } from "./checks.mjs";
+import { environmentFailed, reviewRequired, scopeError } from "./checks.mjs";
 import { deliveryState, partialDelivery } from "./delivery.mjs";
 import { guardFailed, guardNext, guardStatus } from "./guard.mjs";
 import { blockingPool } from "./limits.mjs";
@@ -132,6 +132,23 @@ export function retrySteps(run, why) {
 
 export const retryNext = (run, why) => asNext(retrySteps(run, why));
 
+// After a criterion failed: when the environment is the cause, the criterion changes before another attempt.
+export function failedNext(run, why) {
+  if (!run.verification?.checks.some(environmentFailed)) return retryNext(run, why);
+  const swap = run.group ? step.plan("The candidates share the criteria: fix them in a new plan and ask the user to approve it.")
+    : next(`amend --run ${run.id} --acceptance '<all the criteria, as JSON>'`, "The criterion seems unable to run here. Proposes other criteria for the work already done: show the user the old and the new ones.");
+  return [swap, ...retrySteps(run, "Only if the change itself causes the error.")];
+}
+
+// Criteria that failed before the executor started, while nothing shows that the work fixed them. For a new
+// test it is what should happen; an error that does not match the task means that the criterion is wrong.
+export function failedOnBase(run) {
+  if (run?.verification?.passed || ["cleaned", "delivered"].includes(run?.status)) return {};
+  const current = new Set((run?.acceptance || []).map((argv) => JSON.stringify(argv)));
+  const failed = (run?.baseline?.checks || []).filter((check) => check.exit_code !== 0 && current.has(JSON.stringify(check.argv)));
+  return failed.length ? { failed_on_base: failed.map(({ argv, detail }) => ({ argv, detail: String(detail || "").slice(-500) })) } : {};
+}
+
 export function pending(run, diff, stage) {
   if (!run.plan_id || !run.acceptance?.length) return stopRun("new_plan_required", step.plan(), run);
   const blocked = blockedRun(run);
@@ -222,7 +239,7 @@ export function nextAction(run) {
     if (steps[0].command === step.retry(run.id).command && run.files_changed?.length) steps.push(step.verify(run.id, "Or uses the diff left in the worktree."));
     return asNext(steps);
   }
-  if (run.status === "failed" && failedChecks(run).length) return retryNext(run);
+  if (run.status === "failed" && failedChecks(run).length) return failedNext(run);
   const diff = computeDiffHash(run);
   return pending(run, diff, "delivery")?.body.next_action ||
     (run.verdict?.accepted && boundTo(run.verdict, run, diff) ? step.deliver(run.id) : step.decide(run.id));

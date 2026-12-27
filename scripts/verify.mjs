@@ -1,9 +1,9 @@
 import path from "node:path";
 import { authoredCriteria, lstat, maskedByHidden, runCriteria, storeTests, uncitedHidden } from "./acceptance.mjs";
-import { checkTask, checkTimeoutSec, overlapsScope, sandboxFailed } from "./checks.mjs";
+import { checkTask, checkTimeoutSec, environmentFailed, overlapsScope, sandboxFailed } from "./checks.mjs";
 import { guardFailed, guardStatus, mainChangesNote, statusBeforeGuard } from "./guard.mjs";
-import { blockedRun, diffWarnings, independenceWarning, interruptedRun, pending, retryNext, runningState, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
-import { fail, step } from "./output.mjs";
+import { blockedRun, diffWarnings, failedNext, independenceWarning, interruptedRun, pending, runningState, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
+import { cannotRun, fail, step } from "./output.mjs";
 import { readRun } from "./state.mjs";
 import { boundTo, computeDiffHash, resetLinkCaches, trustedGitDir } from "./workspace.mjs";
 
@@ -137,7 +137,9 @@ function verifyRun(opts) {
     return { code: 8, body: { error: "verification_mutated", mutated, ...(guardAfter.ok ? {} : { main_changed: guardAfter.blocking }),
       next_action: step.verify(saved.id), run: saved } };
   }
-  if (!passed) return stopRun("checks_failed", retryNext(saved, "Retries in the same worktree: the executor receives the failed acceptance criteria."), saved);
+  const denied = checks.find(environmentFailed);
+  if (denied) return stopRun("acceptance_cannot_run", failedNext(saved), saved, cannotRun([denied]));
+  if (!passed) return stopRun("checks_failed", failedNext(saved, "Retries in the same worktree: the executor receives the failed acceptance criteria."), saved);
   const missing = pending(saved, diff, "delivery");
   const warning = !missing && independenceWarning(saved);
   return { code: 0, body: { run: saved, verification, accepted: false, guard_ok: true, ...mainChangesNote(guardAfter),

@@ -5,7 +5,7 @@ import { staleWorktreesSummary } from "./cleanup.mjs";
 import { repoTop } from "./git.mjs";
 import { groupStatus, waitGroup } from "./group.mjs";
 import { poll, settle } from "./jobs.mjs";
-import { interruptedRun, nextAction, runningState, runWarnings, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
+import { failedOnBase, interruptedRun, nextAction, runningState, runWarnings, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
 import { activeLimits } from "./limits.mjs";
 import { next, step } from "./output.mjs";
 import { pidAlive, readRun, runPath, runsFor, stateRoot } from "./state.mjs";
@@ -96,7 +96,7 @@ export function status(opts) {
         activity.diff_error = error.message;
       }
     }
-    return { code: 0, body: { run, activity, limits: activeLimits(), ...runWarnings(run), next_action: nextAction(run) } };
+    return { code: 0, body: { run, activity, limits: activeLimits(), ...failedOnBase(run), ...runWarnings(run), next_action: nextAction(run) } };
   }
   const active = jobsFor(repo).filter(jobActive);
   const runs = runsFor(repo).map((run) => {
