@@ -400,6 +400,8 @@ export function copiedContext(dir) {
 // some executors can write in this folder.
 export function contextPrint(dir) {
   try {
+    // A link in the place of the folder could lead to files that change after the check.
+    if (!fs.lstatSync(dir).isDirectory()) return null;
     return hash(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((item) => !item.isDirectory()).map((item) => {
       const file = path.join(item.parentPath, item.name);
       return [path.relative(dir, file), item.isFile() ? crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") : "not a file"];

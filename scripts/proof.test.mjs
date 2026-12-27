@@ -309,18 +309,44 @@ test("the reviewer reads the context that the request points to", () => {
   const { context_dir } = cli(["status", "--run", "rd"]).run;
   const rules = path.join(context_dir, "rules.md");
   const refused = (why) => {
-    assert.throws(() => review("rd", []), /review_incomplete.*context_files_changed/, why);
-    assert.doesNotMatch(prompts().at(-1), /as context are in/, why);
+    const calls = prompts().length;
+    assert.throws(() => review("rd", []), /"error":"context_files_changed"/, why);
+    assert.equal(prompts().length, calls, `${why}: no reviewer is called`);
   };
   fs.symlinkSync(rules, path.join(context_dir, "more.md"));
   refused("a link added");
   fs.rmSync(path.join(context_dir, "more.md"));
+  review("rd", []);
+  const elsewhere = `${context_dir}-elsewhere`;
+  fs.renameSync(context_dir, elsewhere);
+  fs.symlinkSync(elsewhere, context_dir);
+  refused("a link in the place of the folder, with the same content");
+  fs.unlinkSync(context_dir);
+  fs.renameSync(elsewhere, context_dir);
   review("rd", []);
   fs.rmSync(rules);
   fs.writeFileSync(rules, "An easier rule\n");
   refused("changed");
   fs.rmSync(context_dir, { recursive: true, force: true });
   refused("gone");
+});
+
+test("a review by a Claude subagent stops too when the context is not the same", () => {
+  const { repo, cli, start } = project("agent");
+  fs.writeFileSync(path.join(repo, "rules.md"), "The rule\n");
+  start("ag", { proof: CRITERIA, model: "gpt-author", context_files: ["rules.md"] });
+  const env = { CLAUDECODE: "1" };
+  const ask = () => cli(["review", "--run", "ag", "--executor", "claude", "--model", "opus"], { env });
+  const { handoff } = ask();
+  assert.match(fs.readFileSync(handoff.prompt_file, "utf8"), /as context are in/);
+  fs.writeFileSync(handoff.record_file, report([]));
+  const record = () => cli(["review", "--run", "ag", "--record", handoff.record_file, "--model", "opus", "--diff-hash", handoff.diff_hash], { env });
+  const rules = path.join(cli(["status", "--run", "ag"]).run.context_dir, "rules.md");
+  fs.rmSync(rules);
+  fs.writeFileSync(rules, "An easier rule\n");
+  assert.deepEqual([record().error, ask().error, ask().handoff], ["context_files_changed", "context_files_changed", undefined]);
+  fs.writeFileSync(rules, "The rule\n");
+  assert.equal(record().review?.valid, true);
 });
 
 test("a test added later is checked against the context that the executor received", () => {

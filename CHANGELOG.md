@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2 — 2026-12-27
+
+### Fixed
+- When the copy of `context_files` is not the one the executor received, `review` stops with `context_files_changed` before it calls a reviewer, and `review --record` refuses the answer of a subagent.
+- A link in the place of that folder is refused, even with the same content.
+
 ## 2.4.1 — 2026-12-27
 
 ### Fixed

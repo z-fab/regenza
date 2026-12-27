@@ -101,6 +101,7 @@ export const MESSAGES = {
   finding_without_test: "A confirmed defect needs a test that fails because of it before the fix.",
   confirmed_findings: "The review found confirmed problems that hold the delivery.",
   review_rounds_exhausted: "Confirmed problems are left after the last review round. The user decides what to do.",
+  context_files_changed: "The copy of context_files is not the one the executor received, so the review would judge the work by another text.",
   review_incomplete: "The review did not cover the whole diff. Check the limitations and the findings.",
   invalid_review: "The review does not follow the review schema.",
   review_invalidated: "The run changed during the review, so the review does not count.",

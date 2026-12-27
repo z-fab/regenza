@@ -122,8 +122,9 @@ function saveReview(repo, run, build) {
 // The executor may be able to write there, and must not choose what its work is judged by. A run from before the
 // print was kept is reviewed as it was then: without the context.
 const contextLost = (run) => Boolean(run.context_print) && contextPrint(run.context_dir) !== run.context_print;
+const contextStop = (run) => stopRun("context_files_changed", step.status(run.id), run);
 
-function reviewCoverage(paths, diff, report, previous, lost) {
+function reviewCoverage(paths, diff, report, previous) {
   const strings = xs => Array.isArray(xs) && xs.every(x => typeof x === "string");
   const declared = typeof report?.diff_read === "boolean" &&
     strings(report.files_reviewed) && strings(report.limitations);
@@ -144,7 +145,6 @@ function reviewCoverage(paths, diff, report, previous, lost) {
       && typeof item.reason === "string" && item.reason.trim())) limitations.push("missing_resolutions");
   }
   if (!declared || !report.diff_read) limitations.push("diff_not_read");
-  if (lost) limitations.push("context_files_changed");
 
   const complete = paths.length && !missing.length && !limitations.length;
   return {
@@ -230,7 +230,7 @@ async function reviewRun(opts) {
     dropBox(copy);
   };
   const unregister = onExit(drop);
-  let outcome, omitted, unread = false, handedOff = false;
+  let outcome, omitted, handedOff = false;
   try {
     omitted = writeReviewCopy(run, diff.tree, current, copy);
     const submodules = worktreeGit(run, ["ls-tree", "-r", "-z", diff.tree]).split("\0").filter((line) => line.startsWith("160000 ")).map((line) => line.slice(line.indexOf("\t") + 1));
@@ -249,12 +249,13 @@ async function reviewRun(opts) {
       fs.writeFileSync(patch, diff.data);
     }
     // What the executor received as context: the request may point to it.
-    let context = run.context_print && !contextLost(run) ? path.join(box, "context") : null;
+    const context = run.context_print ? path.join(box, "context") : null;
     if (context) {
+      if (contextLost(run)) return contextStop(run);
       fs.cpSync(run.context_dir, context, { recursive: true });
-      if (contextPrint(context) !== run.context_print) context = null;
+      // The copy is what the reviewer reads: the folder may have changed since the line above.
+      if (contextPrint(context) !== run.context_print) return contextStop(run);
     }
-    unread = Boolean(run.context_print) && !context;
     const notes = reviewNotes(run);
     const prompt = [
       `You are reviewing a change made by another agent. ${readOnlyHint(spec.executor)} Use the diff given below, without running git diff.`,
@@ -312,7 +313,7 @@ async function reviewRun(opts) {
     : !afterGuard.ok ? afterGuard.reason : null;
   if (reason) return { code: 5, body: { error: reason, message: reason === "main_in_scope" ? guardMessage(afterGuard) : MESSAGES[reason], guard: afterGuard, next_action: step.status(run.id) } };
   const report = parseReport(outcome.answer);
-  const coverage = reviewCoverage(current.paths, diff, report, previous, unread || contextLost(run));
+  const coverage = reviewCoverage(current.paths, diff, report, previous);
   spec.effective_model = outcome.effective_model;
   spec.independence = independence(run, spec);
   return storeReview(repo, run, { label, spec, before, tree: diff.tree, paths: current.paths, report, coverage, previous,
@@ -393,6 +394,7 @@ function recordReview(opts, repo, run) {
   if (opts["diff-hash"] !== reviewedHash(run, current.diff_hash)) {
     return stopRun("diff_changed_before_review", step.review(run.id, "Generates another prompt for the subagent, with the current diff."), run);
   }
+  if (contextLost(run)) return contextStop(run);
   let report;
   try {
     report = JSON.parse(fs.readFileSync(path.resolve(opts.record), "utf8"));
@@ -407,7 +409,7 @@ function recordReview(opts, repo, run) {
   }
   const diff = diffText(run, null);
   if (diff.hash !== current.diff_hash) return stopRun("diff_changed_before_review", step.review(run.id, "Reviews the current diff."), run);
-  const coverage = reviewCoverage(current.paths, { ...diff, truncated: false, binary: false }, report, null, contextLost(run));
+  const coverage = reviewCoverage(current.paths, { ...diff, truncated: false, binary: false }, report, null);
   const label = `${run.id}-review-${(run.reviews || []).length + 1}-${crypto.randomUUID()}`;
   const result = storeReview(repo, run, { label, spec, before: current.diff_hash, tree: diff.tree, paths: current.paths, report, coverage,
     previous: null, raw: null });
