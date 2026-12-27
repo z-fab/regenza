@@ -133,7 +133,7 @@ Every command prints one JSON object to stdout.
 | `test_already_passes` | The test does not reproduce the finding. Fix it, or judge the finding again. |
 | `confirmed_findings` | Run `run --run <id>` to fix them. |
 | `review_rounds_exhausted` | Show the findings to the user: accept with their words, or one more round. |
-| `review_incomplete` | Read `review.coverage` and repeat. |
+| `review_incomplete` | Read `review.coverage` and repeat. With `context_files_changed` in its limitations, repeating does not help: the copy of `context_files` is not the one the executor received. Check what the executor did, show it to the user and plan again. |
 | `invalid_review` | The review does not follow the schema (`errors`). Repeat. |
 | `review_invalidated`, `diff_changed_before_review` | The diff or the run changed. Review again. Another review of the same diff does not cause this. |
 | `full_review_required` | Review without `--follow-up`. |

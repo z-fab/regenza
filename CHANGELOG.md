@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1 — 2026-12-27
+
+### Fixed
+- In 2.4.0, an executor that can write in the copy of `context_files` could change the text that the reviewer judges by. `run` now keeps a print of that copy. If it is not the same at the review, the reviewer does not receive it and the review does not count (`context_files_changed`).
+
 ## 2.4.0 — 2026-12-27
 
 ### Added

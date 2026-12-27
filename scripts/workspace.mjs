@@ -5,7 +5,7 @@ import path from "node:path";
 import { gitEnv, gitFailure, gitOk, MAX_BUFFER, plainDiff, repoTop, runGit } from "./git.mjs";
 import { fail } from "./output.mjs";
 import { isSecret } from "./secrets.mjs";
-import { ensureDir, repoKey, safeName, stateRoot } from "./state.mjs";
+import { ensureDir, hash, repoKey, safeName, stateRoot } from "./state.mjs";
 
 // The worktree of a run: safe git, links, setup, context and the diff.
 
@@ -394,6 +394,17 @@ export function copiedContext(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
   return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((item) => item.isFile())
     .map((item) => path.join(item.parentPath, item.name)).map((real) => ({ rel: path.relative(dir, real), real }));
+}
+
+// What the copy has, by path and content; null if it is gone. Links and anything else that is not a file count too:
+// some executors can write in this folder.
+export function contextPrint(dir) {
+  try {
+    return hash(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((item) => !item.isDirectory()).map((item) => {
+      const file = path.join(item.parentPath, item.name);
+      return [path.relative(dir, file), item.isFile() ? crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") : "not a file"];
+    }).sort(([a], [b]) => (a < b ? -1 : 1)));
+  } catch { return null; }
 }
 
 export function copyContext(top, task, files) {

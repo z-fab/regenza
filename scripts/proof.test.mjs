@@ -305,9 +305,22 @@ test("the reviewer reads the context that the request points to", () => {
   const [, dir] = /as context are in (\S+), outside the copy/.exec(prompts().at(-1));
   assert.equal(path.basename(dir), "context");
   assert.equal(fs.existsSync(dir), false, "removed with the rest of the review");
-  const { run } = cli(["status", "--run", "rd"]);
-  fs.rmSync(run.context_dir, { recursive: true, force: true });
-  assert.throws(() => review("rd", []), /review_incomplete.*context_files_missing/, "without the context, the review does not count");
+  // The executor may write there: a review by another text, or without it, does not count.
+  const { context_dir } = cli(["status", "--run", "rd"]).run;
+  const rules = path.join(context_dir, "rules.md");
+  const refused = (why) => {
+    assert.throws(() => review("rd", []), /review_incomplete.*context_files_changed/, why);
+    assert.doesNotMatch(prompts().at(-1), /as context are in/, why);
+  };
+  fs.symlinkSync(rules, path.join(context_dir, "more.md"));
+  refused("a link added");
+  fs.rmSync(path.join(context_dir, "more.md"));
+  review("rd", []);
+  fs.rmSync(rules);
+  fs.writeFileSync(rules, "An easier rule\n");
+  refused("changed");
+  fs.rmSync(context_dir, { recursive: true, force: true });
+  refused("gone");
 });
 
 test("a test added later is checked against the context that the executor received", () => {

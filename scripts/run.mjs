@@ -31,7 +31,7 @@ import { waitRun } from "./status.mjs";
 import { dropJob, jobActive, readJob, spawnSupervisor, withJobLock } from "./supervisor.mjs";
 import { verify } from "./verify.mjs";
 import {
-  assertLinkFile, assertSetupCommand, assertSymlinkSource, computeDiffHash, contextFiles, copiedContext, copyContext, layeredLink,
+  assertLinkFile, assertSetupCommand, assertSymlinkSource, computeDiffHash, contextFiles, contextPrint, copiedContext, copyContext, layeredLink,
   linkDestination, linkPrint, makeLayeredLink, removeCreatedWorktree, resolveSha, runSetup, submoduleWarnings
 } from "./workspace.mjs";
 
@@ -107,6 +107,7 @@ function prepare(opts) {
     const { dir } = repoKey(top);
     const mainSnapshot = snapshot(top);
     const contextDir = copyContext(top, task, context);
+    const contextHash = contextDir && contextPrint(contextDir);
     let created = false;
     let gitDir = null;
     let warnings = [];
@@ -184,7 +185,7 @@ function prepare(opts) {
       files_changed: [],
       verdict: null,
       main_snapshot: mainSnapshot,
-      ...(contextDir ? { context_dir: contextDir, context_files: task.context_files } : {}),
+      ...(contextDir ? { context_dir: contextDir, context_print: contextHash, context_files: task.context_files } : {}),
       ...(links.length ? { setup_links: links.map((link) => link.rel) } : {}),
       symlinks: symlinks.map((link) => ({ rel: link.rel, target: link.source, print: linkPrint(link.source), ...(layeredLink(link.rel) ? { layered: true } : {}) })),
       dirty_base_warning: Boolean(dirty && task.allow_dirty_base),
