@@ -151,7 +151,7 @@ The agent reads the [skill](skills/regenza/SKILL.md). Details are in the referen
 
 ## Development
 
-Run `npm test`. There is nothing to install: Regenza has no dependencies. The tests use fake CLIs and temporary repositories, and run on Linux and macOS in CI.
+Run `npm test`. There is nothing to install: Regenza has no dependencies. The tests use fake CLIs and temporary repositories, and run on Linux in CI. Run them on macOS before a release: CI does not.
 
 ## License
 
