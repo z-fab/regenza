@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { feedbackChecks, runCriteria } from "./acceptance.mjs";
+import { feedbackChecks, hiddenContent, runCriteria } from "./acceptance.mjs";
 import { sandboxFailed } from "./checks.mjs";
-import { boxDrift, checkoutTree, deliveredRun, dropDeliveryBox, obstructed, patchOn, placeFiles, rawContent, stagedDrift, stageFiles, stagingDir, unfaithful } from "./delivery.mjs";
+import { boxDrift, checkoutTree, deliveredRun, dropDeliveryBox, obstructed, patchOn, placeFiles, withTests, rawContent, stagedDrift, stageFiles, stagingDir, unfaithful } from "./delivery.mjs";
+import { useFlags } from "./finish.mjs";
 import { repoTop, runGit } from "./git.mjs";
 import { ackRequired, guardFailed, guardStatus, snapshot, snapshotDiff } from "./guard.mjs";
 import { assertFlag } from "./input.mjs";
@@ -58,10 +59,10 @@ function deliverRun(repo, opts) {
   if (problem) return problem;
   let setupWrote;
   let acknowledged = run.verdict.ack_hash;
-  const unknown = ackRequired(run, guard, acknowledged, run.verdict.notes);
+  const unknown = ackRequired(run, guard, acknowledged, run.verdict.notes, useFlags(run.verdict, run.verdict.user_said));
   if (unknown) return unknown;
   if (opts.yes !== true) {
-    return { code: 0, body: { applied: false, files: diff.files_changed, diff_hash: diff.diff_hash, next_action: step.deliver(run.id, "Applies the files in the list to the main checkout, without a commit. The approval of the plan covers it.") } };
+    return { code: 0, body: { applied: false, files: diff.files_changed, ...(run.proof && run.tests?.hidden.length ? { tests: run.tests.hidden.map((item) => item.target) } : {}), diff_hash: diff.diff_hash, next_action: step.deliver(run.id, "Applies the files in the list to the main checkout, without a commit. The approval of the plan covers it.") } };
   }
   const { setup } = readPlan({ repo, approved: run.plan_id }).task;
   const afterPatch = opts["setup-after-patch"] === true;
@@ -106,7 +107,7 @@ function deliverRun(repo, opts) {
       // The checkout may have changed while the box was created: from here on, only the setup may touch the links.
       const start = guardStatus(run);
       if (!start.ok) return guardFailed(run, start);
-      const stale = ackRequired(run, start, acknowledged, run.verdict.notes);
+      const stale = ackRequired(run, start, acknowledged, run.verdict.notes, useFlags(run.verdict, run.verdict.user_said));
       if (stale) return stale;
       const before = snapshot(repo);
       const failure = runSetup(setup, box) || (snapshotDiff(before, snapshot(repo)).clean ? null : "The main checkout changed during setup.command.");
@@ -137,8 +138,16 @@ function deliverRun(repo, opts) {
       return failed("deliver_acceptance_failed", { failed: failing, ...(failing.length ? {} : { mutated, detail: "The acceptance criteria changed repository files while running." }) }, failing,
         setup?.command && !afterPatch ? [step.deliverAfterPatch(run.id)] : []);
     }
+    // Only after the criteria passed: before that, another attempt could read them in the checkout or in git.
+    const added = run.proof && run.tests?.hidden.length ? withTests(repo, made, run.tests.hidden.map((item) => ({ ...item, data: hiddenContent(run, item) })), diff.paths) : null;
+    if (added) {
+      Object.assign(made, added.made);
+      Object.assign(raw, rawContent(repo, added.tests));
+      checkoutTree(box, gitDir, made.tree);
+    }
     const delivered = { diff_hash: diff.diff_hash, head, patch_hash: crypto.createHash("sha256").update(made.patch).digest("hex"), files: diff.files_changed,
       checks: checks.map(({ argv, exit_code, duration_ms }) => ({ argv, exit_code, duration_ms })), at: new Date().toISOString(), after: made.content,
+      ...(added?.tests.length ? { tests: added.tests } : {}), ...(added?.kept.length ? { tests_not_copied: added.kept } : {}),
       ...(setupWrote ? { setup_wrote: setupWrote } : {}) };
     return withLock(repo, () => integrate(repo, run, { box, gitDir, head, acknowledged, raw, made, delivered }));
   } finally {
@@ -158,7 +167,7 @@ function integrate(repo, run, { box, gitDir, head, acknowledged, raw, made, deli
   if (resolveSha(repo, "HEAD") !== head) return stopRun("deliver_conflict", step.deliver(run.id, "Repeats the delivery on the new HEAD."), run, "The HEAD of the main checkout changed during the delivery. Nothing was applied.");
   const guard = guardStatus(run);
   if (!guard.ok) return guardFailed(run, guard);
-  const unknown = ackRequired(run, guard, acknowledged, run.verdict.notes);
+  const unknown = ackRequired(run, guard, acknowledged, run.verdict.notes, useFlags(run.verdict, run.verdict.user_said));
   if (unknown) return unknown;
   // Nothing to write when HEAD already has the whole change.
   const { after } = delivered;
@@ -195,5 +204,9 @@ function integrate(repo, run, { box, gitDir, head, acknowledged, raw, made, deli
   }
   const saved = updateRun(repo, run.id, deliveredRun);
   const { after: written, ...shown } = delivered;
-  return { code: 0, body: { applied: true, delivered: shown, run: { id: saved.id, status: saved.status }, next_action: step.cleanup(saved.id, AFTER_DELIVERY) } };
+  const { used, not_seen, user_said, review_waived, findings_left } = run.verdict;
+  const report = { used, not_seen, user_said, review_waived, findings_left };
+  const warnings = delivered.tests_not_copied ? [{ code: "hidden_test_not_copied", paths: delivered.tests_not_copied,
+    message: `The checkout already has something else at ${delivered.tests_not_copied.join(", ")}, so the hidden test was not copied there. Show it to the user.` }] : [];
+  return { code: 0, body: { applied: true, delivered: shown, ...(run.proof ? { report } : {}), ...(warnings.length ? { warnings } : {}), run: { id: saved.id, status: saved.status }, next_action: step.cleanup(saved.id, AFTER_DELIVERY) } };
 }

@@ -86,7 +86,7 @@ export function init(opts) {
     return { code: 0, body: { config: effective.config, sources: effective.sources, files: effective.files,
       ...(effective.warnings.length ? { warnings: effective.warnings } : {}) } };
   }
-  const given = ["harnesses", "never", "implement", "review", "ask"].filter((key) => opts[key] !== undefined);
+  const given = ["harnesses", "never", "implement", "review", "ask", "property-tests"].filter((key) => opts[key] !== undefined);
   if (!given.length) {
     const found = doctor({ repo: top || undefined }).body;
     const available = Object.fromEntries(Object.entries(found.executors).filter(([, entry]) => entry.installed)
@@ -98,6 +98,10 @@ export function init(opts) {
   const config = readConfigFile(file) || {};
   if (opts.harnesses !== undefined) config.harnesses = list(opts.harnesses);
   if (opts.never !== undefined) config.never = list(opts.never);
+  if (opts["property-tests"] !== undefined) {
+    if (!["yes", "no"].includes(opts["property-tests"])) fail("invalid_arguments", "--property-tests yes or no.", { flag: "--property-tests" });
+    config.property_tests = opts["property-tests"] === "yes";
+  }
   for (const key of ["implement", "review", "ask"]) {
     if (opts[key] === undefined) continue;
     const values = list(opts[key]);

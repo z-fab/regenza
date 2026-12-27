@@ -72,7 +72,7 @@ function setup(name) {
   const cli = (list, { env = {}, input, at = repo } = {}) => JSON.parse(spawnSync(process.execPath, args(list, at), { encoding: "utf8", input: input === undefined ? undefined : typeof input === "string" ? input : JSON.stringify(input), env: { ...base, ...env } }).stdout);
   const ok = (...given) => { const body = cli(...given); assert.equal(body.ok, true, JSON.stringify(body)); return body; };
   const prompts = () => (fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
-  const plan = (id, extra = {}) => ok(["plan", "--task", "-"], { input: { id, brief: "Change it", allowed_paths: ["src/"], acceptance: [["test", "-f", "src/a.txt"]], executor: "codex", ...extra } });
+  const plan = (id, extra = {}) => ok(["plan", "--task", "-"], { input: { id, brief: "Change it", allowed_paths: ["src/"], acceptance: [["test", "-f", "src/a.txt"]], executor: "codex", proof: { kind: "criteria", why: "test" }, ...extra } });
   const run = (id, extra, ...flags) => cli(["run", "--approved", plan(id, extra).plan_id, "--wait", ...flags], { env: { FAKE_FILE: `src/${id}.txt` } });
   const swap = (id, acceptance, ...rest) => cli(["amend", "--run", id, "--acceptance", typeof acceptance === "string" ? acceptance : JSON.stringify(acceptance), ...rest]);
   return { dir, repo, git, cli, ok, prompts, plan, run, swap };
@@ -146,7 +146,7 @@ test("other criteria for the work already done: bound to the diff, with the old 
   const verified = ok(["verify", "--run", "work"]);
   assert.deepEqual([verified.run.status, verified.run.writes_used, verified.run.amendments.length, prompts().length], ["verified", 1, 1, 1]);
   assert.deepEqual(verified.verification.checks.map((item) => item.argv), fixed);
-  ok(["finish", "--run", "work", "--accepted", "yes"]);
+  ok(["finish", "--run", "work", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]);
   assert.equal(ok(["deliver", "--run", "work", "--yes"]).applied, true);
   assert.ok(fs.existsSync(path.join(repo, "src", "work.txt")));
   // An adjustment inherits the criteria in force, and not those of the first plan.

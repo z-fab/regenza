@@ -102,7 +102,8 @@ function settledState(top, run) {
   const left = lost(top, content, run.delivered.head || run.base_sha);
   // An adjustment that started from this very content and was delivered replaced it on purpose.
   const later = left.length ? runsFor(top).filter((item) => item.delivered && item.follows?.chain.includes(run.id)) : [];
-  const missing = left.filter((file) => !later.some((item) => item.follows.base[file] === content[file] && item.delivered.after && file in item.delivered.after));
+  // The hidden tests that went along are also in the state: the user may drop them.
+  const missing = left.filter((file) => !run.delivered.tests?.includes(file) && !later.some((item) => item.follows.base[file] === content[file] && item.delivered.after && file in item.delivered.after));
   return missing.length
     ? { state: "delivery_lost", safe_to_clean: false, reason: `The delivered content of ${named(missing)} is no longer in the main checkout nor in a commit: this worktree may have the only copy.` }
     : { state: "delivered", safe_to_clean: true, reason: "Patch applied to the main checkout by deliver, and still there or committed; the worktree has not changed since." };

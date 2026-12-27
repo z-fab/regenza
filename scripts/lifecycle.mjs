@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { contentHash, tamperError } from "./acceptance.mjs";
-import { environmentFailed, reviewRequired, scopeError } from "./checks.mjs";
+import { environmentFailed, needsOtherModel, reviewRequired, scopeError } from "./checks.mjs";
 import { deliveryState, partialDelivery } from "./delivery.mjs";
+import { acceptAnyway, findingProblem } from "./findings.mjs";
 import { guardFailed, guardNext, guardStatus } from "./guard.mjs";
 import { blockingPool } from "./limits.mjs";
 import { INDEPENDENCE, independence } from "./models.mjs";
@@ -180,36 +181,48 @@ export function pending(run, diff, stage) {
   }
   if (stage === "verify") return null;
   if (!run.verification?.passed || !boundTo(run.verification, run, diff)) return stopRun("verification_required", step.verify(run.id), run);
+  const from = run.proof?.tests_from;
+  if (from && !run.tests?.hidden.some((item) => item.from === from)) {
+    return stopRun("proof_missing", next(`verify --run ${run.id} --with-tests-from ${from}`, `Attaches the tests that ${from} wrote, once it is verified.`), run);
+  }
+  const { user_said: said, accepted_findings } = stage === "verdict" ? run : (boundTo(run.verdict, run, diff) && run.verdict) || {};
+  const decided = { user_said: said, accepted_findings };
   if (reviewRequired(run, diff.paths)) {
     const reviews = latestReviews(run);
-    // risk high requires at least another model; a sensitive path without risk high accepts any level.
-    const minimum = run.risk === "high" ? "same_family_other_model" : "same_model_clean_context";
+    // Risk or logic requires at least another model; a sensitive path alone accepts any level.
+    const minimum = needsOtherModel(run) ? "same_family_other_model" : "same_model_clean_context";
     if (!reviews.some((item) => item.valid && item.coverage?.status === "complete" && boundTo(item, run, diff) &&
         INDEPENDENCE.indexOf(reviewLevel(run, item)) >= INDEPENDENCE.indexOf(minimum))) {
-      return independenceProblem(run, reviews.at(-1), diff) || stopRun("review_required", step.review(run.id), run);
+      // With no other model available, the user may go on without the review. The findings that exist still count.
+      if (run.proof && said) return findingsProblem(run, diff, decided);
+      const problem = independenceProblem(run, reviews.at(-1), diff) || stopRun("review_required", step.review(run.id), run);
+      if (run.proof && stage === "verdict") problem.body.without_review = acceptAnyway(run, "Only if no other model can review and the user decides to go on without it.");
+      return problem;
     }
-    if (reviews.some((item) => item.findings) && stage === "verdict" && !run.review_notes?.trim()) {
+    if (!run.proof && reviews.some((item) => item.findings) && stage === "verdict" && !run.review_notes?.trim()) {
       return stopRun("review_findings", next(`finish --run ${run.id} --accepted yes --notes '<decision on each finding>'`, "Accepts with the explanation of the last review findings."), run);
     }
   }
-  return null;
+  return findingsProblem(run, diff, decided);
 }
+
+const findingsProblem = (run, diff, decided) => (run.proof ? findingProblem(run, latestReviews(run).filter((item) => boundTo(item, run, diff)), decided) : null);
 
 function reviewLevel(run, review) {
   return review.independence ?? independence(run, review);
 }
 
-// A complete review that risk high does not accept, because the model that made the change did it. The default
+// A complete review that risk or logic does not accept, because the model that made the change did it. The default
 // reviewer would be the same again: the next step asks for another one.
 export function independenceProblem(run, review, diff) {
-  if (run.risk !== "high" || !review?.valid || !boundTo(review, run, diff) || reviewLevel(run, review) !== "same_model_clean_context") return null;
+  if (!needsOtherModel(run) || !review?.valid || !boundTo(review, run, diff) || reviewLevel(run, review) !== "same_model_clean_context") return null;
   return stopRun("review_required", next(`review --run ${run.id} --executor <executor> --model <model>`, `Repeats the review with a model other than ${review.executor}:${review.model || "default"}, preferably of another family. doctor lists the available ones.`), run,
-    `The complete review came from the model that made the change (${review.executor}:${review.model || "default"}), and risk high needs another one.`);
+    `The complete review came from the model that made the change (${review.executor}:${review.model || "default"}), and ${run.risk === "high" ? "risk high" : "a task with logic"} needs another one.`);
 }
 
-// Warning when the review required by risk high is not from another family.
+// Warning when the review required by risk or logic is not from another family.
 export function independenceWarning(run) {
-  if (run.risk !== "high") return null;
+  if (!needsOtherModel(run)) return null;
   const together = latestReviews(run).filter((item) => item.valid);
   const latest = together.find((item) => reviewLevel(run, item) === "cross_family") ?? together.at(-1) ??
     run.reviews?.findLast((item) => item.kind !== "visual" && item.valid);

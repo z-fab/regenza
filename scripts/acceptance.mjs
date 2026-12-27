@@ -151,6 +151,8 @@ function readHidden(repo, item) {
   return data;
 }
 
+export const hiddenContent = (run, item) => readHidden(run.repo, item);
+
 const hiddenOf = (run) => run.tests?.hidden || [];
 
 function citesHidden(run, argv) {
@@ -226,6 +228,13 @@ export function protectedCriteria(repo, base, { allowed_paths, acceptance }, pat
   if (!cited.length) return cited;
   const index = baseIndex(repo, base);
   return cited.filter((file) => index.has(file) || index.under(file));
+}
+
+// The items (criteria or checks) that name a coordinator test, by its path or its folder.
+export function namingTests(tests, items, argvOf = (item) => item) {
+  const hidden = tests?.hidden || [];
+  return items.filter((item) => uncitedHidden([argvOf(item)], hidden).length < hidden.length ||
+    (tests?.visible || []).some((file) => argvOf(item).some((arg) => cites(arg, file.replace(/\/$/, "")))));
 }
 
 // Diff paths cited in a criterion and created by the executor. The target of a hidden test is not

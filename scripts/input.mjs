@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { checkTask } from "./checks.mjs";
+import { checkProof, checkTask } from "./checks.mjs";
 import { fail } from "./output.mjs";
 import { validId } from "./state.mjs";
 
@@ -16,7 +16,7 @@ export function readInput(flag, file) {
 }
 
 // `complete` may fill in the contract (follows) before it is checked.
-export function loadTask(file, complete = (task) => task) {
+export function loadTask(file, complete = (task) => task, rules) {
   if (!file) fail("invalid_arguments", "Send the task JSON with --task - or --task <file>.", { flag: "--task" });
   const text = readInput("--task", file);
   let task;
@@ -29,6 +29,7 @@ export function loadTask(file, complete = (task) => task) {
   if (!validId(task.id) || !validId(task.task_key ?? task.id)) fail("invalid_contract", "id and task_key take only lowercase letters, digits and hyphens.", { field: "id" });
   const whole = complete(task);
   checkTask(whole);
+  checkProof({ ...whole, follows: task.follows }, rules);
   return whole;
 }
 

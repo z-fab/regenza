@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.3.0 — 2026-12-27
+
+### Added
+- `proof` in the contract says how the task will be proven, and why: `hidden`, `property` or `criteria`. `plan` refuses a contract without it or without the test it promises.
+- `proof.bug` marks a bug fix. If its test already passes on the original code, `run` stops before the executor, without using an attempt.
+- `review --judge` records if each finding is right. Only the confirmed ones go to the executor. Findings have a kind, and only a defect or a weak test, high or medium, holds the delivery.
+- `amend --add-test` adds a test that reproduces a confirmed defect, before the fix and without a new approval. It has to fail on the current work.
+- After three rounds of review with confirmed problems left, the user decides: one more round, or the work with the findings they name (`finish --user-said --accept-findings`).
+- `finish --accepted yes` needs `--used` and `--not-seen`: what the coordinator used, and what nobody checked. `deliver` returns them in `report`, with the findings left.
+- `property_tests` in the config keeps the answer of the user about installing a property testing library.
+
+### Changed
+- `proof` is required in every new plan, and `--used` and `--not-seen` in every acceptance of one. Runs planned before keep the rules they had.
+- A task with logic needs a review by another model, as `risk: high` did. Without one available, only the words of the user go on (`finish --user-said`).
+- The hidden tests go along with the delivery, uncommitted, for the project to keep them. An existing file is never replaced.
+- A read-only test can be inside a folder of `allowed_paths`.
+
 ## 2.2.0 — 2026-12-27
 
 ### Added

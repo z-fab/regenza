@@ -20,13 +20,35 @@ A criterion that cites a hidden test appears only as a number, because the findi
 
 A model left to the CLI's default is unknown: against the same executor or vendor, it gets the lowest level. If the CLI reports the model it used on both sides (`effective_model`), that one counts.
 
-`risk: high` requires at least `same_family_other_model`, and warns with `review_independence` when it is not `cross_family`.
+`risk: high` and a task with logic (`proof.kind` other than `criteria`) require at least `same_family_other_model`, and warns with `review_independence` when it is not `cross_family`.
 
 **Coverage.** A review only counts if the reviewer says it read the diff and every changed file, with no limitations. A limitation is something it could not read. Reviewers never run the code, so that is not one: what needs a real run goes in the summary. Otherwise the result is `review_incomplete`. It is tied to the current diff: any change requires a new review.
 
 **In parallel.** Reviews of the same diff by different models can run at the same time, Claude's handoff included, and all of them are kept. One complete review with enough independence is enough to accept, and the findings of every review of that diff are open: a later review without findings does not close them. A follow-up replaces only the review it checked. Do not run `verify`, `finish` or a new attempt until they end.
 
-**Findings.** Check each one in the code. When a review is required and has findings, accepting needs `--notes` with your decision on them. To have them fixed, `run --run <id>` sends the open ones to the executor.
+**No other model available.** `finish` with `--user-said '<their words>'` accepts without the required review. Only the user can decide it. The verdict records it (`review_waived`), but it does not cover findings: those are still judged, and the user takes a confirmed one only by name (`--accept-findings`).
+
+**Kinds of finding.** `defect`, `weak_test`, `out_of_scope` and `convention`. Only `defect` and `weak_test`, high or medium and confirmed, hold the delivery. The others go to the summary for the user, in `report.findings_left`.
+
+**Judging.** Check each finding in the code and record it:
+
+```bash
+review --run <id> --judge '[{"id":"R1-1","status":"confirmed","why":"the loop skips the last item"},{"id":"R1-2","status":"rejected","why":"the caller never sends null"}]'
+```
+
+A new diff has new reviews, with new ids. The executor receives only the confirmed findings.
+
+**A test before the fix.** Each confirmed defect that holds the delivery needs a hidden test that fails because of it:
+
+```bash
+amend --run <id> --add-test '{"finding":"R1-1","source":"/outside/last.test.js","target":"tests/last.test.js","criterion":["node","--test","tests/last.test.js"]}'
+```
+
+It only adds a demand, so it needs no new ok. Regenza runs it on the current work: one that passes is refused with `test_already_passes`. Read `fails_now`, because a test that is wrong fails too. The next attempt is told that a hidden test failed, without its content. If the defect cannot be reproduced, such as a race between two machines, judge it with `"no_test": "<why>"`. A `weak_test` needs none.
+
+**Three rounds.** Each reviewed diff with a confirmed problem is a round. With confirmed problems left after the third, `review_rounds_exhausted` stops: show them to the user. They take the work with them (`finish --user-said "<their words>" --accept-findings R3-1`) or ask for one more round (`run --run <id> --user-said`).
+
+**Runs planned before 2.3.0** keep their rules: accepting needs `--notes` with your decision on the findings, and `run --run <id>` sends all of them to the executor.
 
 **Follow-up.** After a fix and a `verify`, `review --run <id> --follow-up` checks the earlier findings and only what changed since then. It needs the same executor and model as the last valid review, the same plan and no new files in the diff. Otherwise it stops with `full_review_required`.
 

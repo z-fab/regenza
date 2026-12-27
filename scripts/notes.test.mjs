@@ -99,7 +99,7 @@ function setup(name) {
   const cli = (list, { env = {}, input, at = repo } = {}) => JSON.parse(spawnSync(process.execPath, args(list, at), { encoding: "utf8", input: input === undefined ? undefined : typeof input === "string" ? input : JSON.stringify(input), env: { ...base, ...env } }).stdout);
   const ok = (...given) => { const body = cli(...given); assert.equal(body.ok, true, JSON.stringify(body)); return body; };
   const prompts = () => fs.readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  const plan = (id, extra = {}) => ok(["plan", "--task", "-"], { input: { id, brief: "Change it", allowed_paths: ["src/"], acceptance: [["test", "-f", "src/a.txt"]], executor: "codex", ...extra } });
+  const plan = (id, extra = {}) => ok(["plan", "--task", "-"], { input: { id, brief: "Change it", allowed_paths: ["src/"], acceptance: [["test", "-f", "src/a.txt"]], executor: "codex", proof: { kind: "criteria", why: "test" }, ...extra } });
   // Runs a task: what the executor answers is `answer`.
   const work = (id, answer, extra) => ok(["run", "--approved", plan(id, extra).plan_id, "--wait"], { env: { FAKE_FILE: `src/${id}.txt`, ...(answer && { FAKE_ANSWER: typeof answer === "string" ? answer : JSON.stringify(answer) }) } });
   const add = (input, ...rest) => cli(["notes", "--add", "-", ...rest], { input });
@@ -172,7 +172,7 @@ test("what one run taught reaches the plan, the executor and the reviewer of the
   const review = { summary: "s", findings: [], diff_read: true, files_reviewed: ["src/first.txt"], limitations: [], supplemental_sha256: null, resolutions: [], notes: [{ text: "From the reviewer.", test: null, paths: [] }], stale_notes: [] };
   const reviewed = ok(["review", "--run", "first", "--executor", "codex"], { env: { FAKE_ANSWER: JSON.stringify(review) } });
   assert.ok(!("notes" in reviewed.report) && reviewed.review.learned.notes.length === 1, JSON.stringify(reviewed.review));
-  const finished = ok(["finish", "--run", "first", "--accepted", "yes"]);
+  const finished = ok(["finish", "--run", "first", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]);
   assert.deepEqual([finished.notes.suggested.map((item) => [item.by, item.text]), finished.notes.blockers, finished.notes.untested],
     [[["executor", "Names with a tab were cut."], ["review", "From the reviewer."]], ["No local port in the sandbox."], undefined]);
   assert.deepEqual(ok(["notes"]).notes, [], "an agent wrote on the board");
@@ -192,14 +192,14 @@ test("what one run taught reaches the plan, the executor and the reviewer of the
   ok(["review", "--run", "third", "--executor", "codex"], { env: { FAKE_ANSWER: JSON.stringify({ ...review, files_reviewed: ["src/third.txt"] }) } });
   const looked = prompts().at(-1);
   assert.ok(looked.includes("Test: a name with a tab") && !looked.includes("Only information."), looked);
-  const end = ok(["finish", "--run", "third", "--accepted", "yes"]).notes;
+  const end = ok(["finish", "--run", "third", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]).notes;
   assert.deepEqual([end.untested.map((item) => item.id), end.stale], [["n1"], [{ id: "n2", reason: "It changed." }]]);
   work("fourth", full({ scenarios: [{ id: "n1", status: "tested", reason: "ok" }] }));
-  assert.equal(ok(["finish", "--run", "fourth", "--accepted", "yes"]).notes, undefined, "nothing to judge");
+  assert.equal(ok(["finish", "--run", "fourth", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]).notes, undefined, "nothing to judge");
   // Newer notes do not hide a scenario that the executor received and left out.
   work("fifth", full());
   for (let i = 0; i < 12; i += 1) add({ text: `${i} ${"y".repeat(380)}`, test: "newer", paths: ["src/"] });
-  assert.deepEqual(ok(["finish", "--run", "fifth", "--accepted", "yes"]).notes.untested.map((item) => item.id), ["n1"]);
+  assert.deepEqual(ok(["finish", "--run", "fifth", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]).notes.untested.map((item) => item.id), ["n1"]);
   assert.equal(cli(["notes", "--drop", "n2"]).ok, true);
 });
 
@@ -210,7 +210,7 @@ test("a note of the task reaches its next attempt and ends with the task", () =>
   ok(["finish", "--run", "again", "--accepted", "no", "--notes", "Redo it"]);
   ok(["run", "--run", "again", "--wait"], { env: { FAKE_FILE: "src/again.txt", FAKE_ANSWER: JSON.stringify(full()) } });
   assert.ok(prompts().at(-1).includes("[this task] Learned in the first try."), prompts().at(-1));
-  assert.equal(ok(["finish", "--run", "again", "--accepted", "yes"]).notes.suggested.length, 1);
+  assert.equal(ok(["finish", "--run", "again", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]).notes.suggested.length, 1);
   work("other", full(), { task_key: "again" });
   assert.ok(!prompts().at(-1).includes("Learned in the first try."), "it outlived the task");
   // Refused, then done by another run: the refused one does not come back when the key is used again.
@@ -218,7 +218,7 @@ test("a note of the task reaches its next attempt and ends with the task", () =>
   ok(["finish", "--run", "tried", "--accepted", "no"]);
   work("done", full(), { task_key: "key" });
   assert.ok(prompts().at(-1).includes("From the refused one."));
-  ok(["finish", "--run", "done", "--accepted", "yes"]);
+  ok(["finish", "--run", "done", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]);
   work("later", full(), { task_key: "key" });
   assert.ok(!prompts().at(-1).includes("From the refused one."), "it came back after the task ended");
 });
@@ -237,7 +237,7 @@ test("a note never carries a hidden test", () => {
   const { dir, repo, git, cli, add, work } = setup("hidden");
   const source = path.join(dir, "border.hidden.sh");
   fs.writeFileSync(source, "echo the-hidden-content\n");
-  work("guarded", full(), { tests: { hidden: [{ source, target: "src/border.hidden.sh" }] } });
+  work("guarded", full(), { tests: { hidden: [{ source, target: "src/border.hidden.sh" }] }, proof: { kind: "hidden", why: "test" } });
   for (const text of ["See src/border.hidden.sh", "It runs echo the-hidden-content"]) assert.deepEqual([add({ text }).error, add({ text }).reason], ["note_refused", "hidden_test"], text);
   assert.equal(add({ text: "Check the borders", paths: ["src/border.hidden.sh"] }).reason, "hidden_test");
   assert.equal(add({ text: "Check the borders of the sum." }).ok, true);
@@ -268,7 +268,7 @@ test("notes: false in either config turns everything off", () => {
     assert.ok(!/notes|scenarios/.test(fs.readFileSync(path.join(dir, "calls.schema"), "utf8")));
     const prompt = prompts().at(-1);
     assert.ok(!/Saved before|stale_notes|\bnotes\b/i.test(prompt), prompt);
-    assert.equal(ok(["finish", "--run", "silent", "--accepted", "yes"]).notes, undefined);
+    assert.equal(ok(["finish", "--run", "silent", "--accepted", "yes", "--used", "ran it", "--not-seen", "none"]).notes, undefined);
   }
 });
 

@@ -14,9 +14,9 @@ import { resolveSha } from "./workspace.mjs";
 // follows: an adjustment to a delivery that may still be uncommitted. The contract comes from the delivered
 // run and the worktree starts from the main checkout as it is now, not from HEAD.
 
-const INHERITED = ["acceptance", "executor", "model", "effort", "risk", "timeout_sec", "max_attempts", "context_files", "setup"];
+const INHERITED = ["proof", "acceptance", "executor", "model", "effort", "risk", "timeout_sec", "max_attempts", "context_files", "setup"];
 // What the user approved in the delivered run: changing any of these needs a new approval.
-const APPROVED = ["acceptance", "tests", "executor", "model", "effort", "risk", "context_files", "timeout_sec", "max_attempts", "task_key"];
+const APPROVED = ["proof", "acceptance", "tests", "executor", "model", "effort", "risk", "context_files", "timeout_sec", "max_attempts", "task_key"];
 
 const equal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const covered = (item, allowed) => allowed.some((base) => (base.endsWith("/") ? item.startsWith(base) : item === base));
@@ -57,6 +57,8 @@ export function inherit(repo, given, readContract) {
   const run = deliveredBefore(repo, id);
   // The criteria may have changed after the plan, with the ok of the user (amend).
   const before = { ...readContract(run), acceptance: run.acceptance };
+  // The bug is fixed and the tests of the other run are attached: only the choice goes on.
+  if (before.proof) before.proof = { kind: before.proof.kind === "criteria" && run.tests?.hidden.length ? "hidden" : before.proof.kind, why: before.proof.why };
   const old = Object.fromEntries(INHERITED.filter((field) => before[field] !== undefined).map((field) => [field, before[field]]));
   // A model belongs to its executor.
   if (task.executor !== undefined && task.executor !== old.executor) {
@@ -74,7 +76,7 @@ export function inherit(repo, given, readContract) {
   // The exact paths an earlier plan added by itself are worked out again on the new base.
   const allowed_paths = run.allowed_paths.filter((item) => !run.follows?.authored.includes(item));
   const approved = { ...before, tests: old.tests, task_key: run.task_key };
-  const changed = APPROVED.filter((field) => task[field] !== undefined && !equal(task[field], approved[field]));
+  const changed = APPROVED.filter((field) => task[field] !== undefined && !(field === "proof" && !before.proof) && !equal(task[field], approved[field]));
   return { task: { ...old, allowed_paths, task_key: run.task_key, ...task },
     previous: { run, allowed_paths, contract: before, changed, chain: familyOf(repo, run) } };
 }
@@ -137,8 +139,10 @@ export function followBase(repo, task, previous) {
 
   // A hidden test already in the checkout, at its place, is not hidden any more: the executor may only read it.
   const known = (item) => run.tests?.hidden.find((old) => old.target === item.target && path.basename(item.source) === old.sha256);
-  const shown = (task.tests?.hidden || []).filter((item) => known(item) && tree.get(item.target)?.endsWith(` ${known(item).blob}`)).map((item) => item.target);
-  const locked = shown.filter((file) => !task.allowed_paths.some((item) => overlapsScope(file, item)));
+  // One that the delivery put there counts even if the user changed it: their version is the one that holds.
+  const placed = (target) => tree.has(target) && runs.some((item) => item.delivered.tests?.includes(target));
+  const shown = (task.tests?.hidden || []).filter((item) => known(item) && (tree.get(item.target)?.endsWith(` ${known(item).blob}`) || placed(item.target))).map((item) => item.target);
+  const locked = shown.filter((file) => !task.allowed_paths.some((item) => !item.endsWith("/") && overlapsScope(file, item)));
   const hidden = (task.tests?.hidden || []).filter((item) => !shown.includes(item.target));
   const visible = [...(task.tests?.visible || []), ...locked];
   const tests = hidden.length || visible.length ? { ...(visible.length ? { visible } : {}), ...(hidden.length ? { hidden } : {}) } : undefined;
@@ -149,7 +153,7 @@ export function followBase(repo, task, previous) {
   // One that an earlier run of this chain created was the executor's to write and still is. If the user changed
   // it since, that is a warning for the coordinator, who reads the diff: the file may be the check or the product.
   const committed = new Set(treeContent(repo, state.head).keys());
-  const authored = kept.filter((file) => !committed.has(file) && content[file] && !hidden.some((item) => inScope(file, [item.target])));
+  const authored = kept.filter((file) => !committed.has(file) && content[file] && !locked.includes(file) && !hidden.some((item) => inScope(file, [item.target])));
   const opened = cited(state.base, previous.allowed_paths).filter((file) => !kept.includes(file) && inScope(file, task.allowed_paths));
   const wider = task.allowed_paths.some((item) => !covered(item, previous.allowed_paths));
 

@@ -136,7 +136,7 @@ export async function visualOnly(opts, { spec, repo, label, record }) {
       opts.focus ? `Requested focus: ${opts.focus}` : "",
       question,
       record
-        ? "List concrete visual defects (cut-off text, overlap, misalignment, contrast, spacing, hierarchy) in a JSON object with diff_read false, empty files_reviewed, limitations, summary and findings (severity high|medium|low, file = screenshot name, line null, summary, failure_scenario = the screen or width where it appears)."
+        ? "List concrete visual defects (cut-off text, overlap, misalignment, contrast, spacing, hierarchy) in a JSON object with diff_read false, empty files_reviewed, limitations, summary and findings (severity high|medium|low, kind defect, file = screenshot name, line null, summary, failure_scenario = the screen or width where it appears)."
         : "Answer directly: what is good, what is bad and what you would change first.",
     ].filter(Boolean).join("\n");
     return await runReadOnly({ ...spec, observe: opts, panelIndex: 0, prompt, schema: record ? REVIEW_SCHEMA : null, images }, {

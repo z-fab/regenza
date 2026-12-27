@@ -167,6 +167,28 @@ export function patchOn(repo, head, patch, paths, around = []) {
   });
 }
 
+// The delivery with the hidden tests of the run, for the project to keep them. One is left out when the diff
+// writes its path or the checkout has something else there. Returns the new tree and content, the paths of the
+// tests that go along and the ones that do not.
+export function withTests(repo, made, hidden, paths) {
+  // Read once: what is there now is both what decides and what the last check before the write compares.
+  const now = diskContent(repo, hidden.map((item) => item.target));
+  const taken = ({ target, blob }) => paths.includes(target) || (now[target] && !now[target].endsWith(` ${blob}`))
+    || target.split("/").slice(0, -1).some((_, i, parts) => { const stat = lstat(path.join(repo, ...parts.slice(0, i + 1))); return stat && !stat.isDirectory(); });
+  const kept = hidden.filter(taken).map((item) => item.target);
+  const going = hidden.filter((item) => !kept.includes(item.target));
+  if (!going.length) return { made: {}, tests: [], kept };
+  const entries = Object.fromEntries(going.map(({ target, data, executable }) => [target,
+    `${executable ? "100755" : "100644"} ${git(repo, ["hash-object", "-w", "--stdin", `--path=${target}`], { input: data }).trim()}`]));
+  const before = Object.fromEntries(Object.keys(entries).map((file) => [file, now[file] ?? null]));
+  const tree = withIndex((env) => {
+    git(repo, ["read-tree", made.tree], { env });
+    git(repo, ["update-index", "-z", "--index-info"], { env, input: Object.entries(entries).map(([file, item]) => `${item}\t${file}\0`).join("") });
+    return git(repo, ["write-tree"], { env }).trim();
+  });
+  return { made: { tree, content: { ...made.content, ...entries }, before: { ...made.before, ...before } }, tests: Object.keys(entries), kept };
+}
+
 const boxGit = (box, gitDir) => ["--git-dir", gitDir, "--work-tree", box];
 
 // Puts the tracked files of the disposable worktree at `tree`, whatever the setup did to them.

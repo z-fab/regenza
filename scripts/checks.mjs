@@ -5,7 +5,7 @@ import { fail } from "./output.mjs";
 import { dropBox, openBoxes, allWorktreesDirs, scratchRoot, sleepMs, stateRoot } from "./state.mjs";
 
 const text = value => typeof value === "string" && value.trim() && !value.includes("\0");
-const fields = new Set("id task_key brief allowed_paths acceptance executor model effort risk max_attempts timeout_sec context_files allow_dirty_base setup tests candidates follows".split(" "));
+const fields = new Set("id task_key brief allowed_paths acceptance executor model effort risk max_attempts timeout_sec context_files allow_dirty_base setup tests candidates follows proof".split(" "));
 const REMOVED = { role: "role was removed: the executor and model come from the contract or the config", profile: "profile was removed: give executor and model",
   isolation: "every run uses a worktree", confirm_inplace: "inplace was removed", base_sha: "the plan always starts from HEAD", repo: "use --repo on the command line", brief_path: "put the request in brief",
   guard_ignore: "the guard has a single rule: a change outside allowed_paths does not block, and acceptance requires --ack",
@@ -39,7 +39,8 @@ function checkTests(tests, allowed) {
     fail("invalid_contract", 'tests.hidden requires a list of {"source": "<file>", "target": "<path relative to the repository>"}.', { field: "tests.hidden" });
   }
   if (!visible.length && !hidden.length) fail("invalid_contract", "tests is empty.", { field: "tests" });
-  const open = visible.find(p => allowed.some(item => overlapsScope(p, item)));
+  // A file inside an allowed directory can still be read-only: the diff may not touch it (tests_tampered).
+  const open = visible.find(p => allowed.some(item => (item.endsWith("/") && !p.endsWith("/") ? inScope(item, [p]) : overlapsScope(p, item))));
   if (open) fail("invalid_contract", `tests.visible: ${open} overlaps allowed_paths. The executor may not change the coordinator tests.`, { field: "tests.visible" });
   const targets = hidden.map(item => item.target);
   for (const target of targets) {
@@ -47,6 +48,36 @@ function checkTests(tests, allowed) {
     if (visible.some(p => overlapsScope(target, p))) fail("invalid_contract", `tests.hidden: ${target} overlaps tests.visible.`, { field: "tests.hidden" });
     if (allowed.some(p => !p.endsWith("/") && overlapsScope(target, p))) fail("hidden_test_exposed", `tests.hidden: ${target} is in allowed_paths by exact path, and the executor would read that path.`, { field: "tests.hidden" });
   }
+}
+
+const PROOFS = ["hidden", "property", "criteria"];
+export const proofKinds = (proof) => [proof?.kind].flat().filter(Boolean);
+// The task has logic or risk, by the choice of the coordinator: it needs a review by another model.
+export const hasLogic = (run) => proofKinds(run.proof).some(kind => kind !== "criteria");
+// The review has to come from a model other than the author's.
+export const needsOtherModel = (run) => run.risk === "high" || hasLogic(run);
+
+// How the task will be proven, chosen in every new plan.
+export function checkProof({ proof, tests, candidates, follows, id }, { propertyTests = true } = {}) {
+  const bad = (message, field = "proof") => fail("proof_required", message, { field });
+  if (proof === undefined) bad(`Say how the task will be proven: "proof": {"kind": "hidden", "why": "<one line>"}. hidden: a test the executor does not see, for logic or risk. property: a rule that holds for any input. criteria: only the acceptance commands, for text, visuals or mechanical changes. hidden and property can go together.`);
+  if (!proof || typeof proof !== "object" || Array.isArray(proof) || Object.keys(proof).some(key => !["kind", "why", "bug", "tests_from"].includes(key))) bad("proof accepts kind, why, bug and tests_from.");
+  const kinds = proofKinds(proof);
+  if (!kinds.length || new Set(kinds).size !== kinds.length || !kinds.every(kind => PROOFS.includes(kind)) || (kinds.includes("criteria") && kinds.length > 1)) {
+    bad('proof.kind is "hidden", "property", ["hidden","property"] or "criteria".', "proof.kind");
+  }
+  if (!text(proof.why)) bad("proof.why needs one line: why this proof fits the task.", "proof.why");
+  if (proof.bug !== undefined && typeof proof.bug !== "boolean") bad("proof.bug takes true or false.", "proof.bug");
+  if (proof.tests_from !== undefined && (!/^[a-z0-9][a-z0-9-]*$/.test(proof.tests_from) || proof.tests_from === id)) bad("proof.tests_from is the id of the other run, the one that writes the hidden tests.", "proof.tests_from");
+  const hidden = tests?.hidden?.length;
+  const given = hidden || tests?.visible?.length;
+  if (kinds.includes("criteria") && (hidden || proof.tests_from)) bad('With hidden tests, proof.kind is "hidden" or "property".', "proof.kind");
+  if (proof.bug && !given) bad("A bug fix starts with a test that fails because of it: write it and pass it in tests.hidden or tests.visible.", "proof.bug");
+  // In an adjustment, the delivery left the hidden tests of the first run in the project.
+  if (kinds.includes("hidden") && !hidden && !proof.tests_from && !(follows && given)) bad("proof.kind hidden needs the test in tests.hidden, or proof.tests_from with the run that writes it.", "tests.hidden");
+  if (kinds.includes("property") && !given && !proof.tests_from) bad("proof.kind property needs the test in tests.hidden or tests.visible.", "tests");
+  if (kinds.includes("property") && !propertyTests) bad("The config says that this project does not use a property testing library (property_tests: false). Use a hidden test with examples.", "proof.kind");
+  if (proof.tests_from && candidates) bad("proof.tests_from does not go with candidates.", "proof.tests_from");
 }
 
 export function checkTask(task) {
@@ -87,7 +118,7 @@ export function scopeError(run, paths) {
 }
 
 export function reviewRequired(run, paths) {
-  return run.risk === "high" || paths.some(p => /(^|[._/-])(auth|security|permissions?|migrations?|payments?|billing|wallet|secrets?|credentials?|prod|production)([._/-]|$)/i.test(p));
+  return needsOtherModel(run) || paths.some(p => /(^|[._/-])(auth|security|permissions?|migrations?|payments?|billing|wallet|secrets?|credentials?|prod|production)([._/-]|$)/i.test(p));
 }
 
 const within = (file, dir) => file === dir || file.startsWith(dir + path.sep);

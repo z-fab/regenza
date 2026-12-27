@@ -1,21 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import { missingCriteria, protectedCriteria, storeTests, uncitedHidden } from "./acceptance.mjs";
-import { checkTask, overlapsScope, reviewRequired } from "./checks.mjs";
+import { missingCriteria, namingTests, protectedCriteria, runCriteria, storeTests, uncitedHidden } from "./acceptance.mjs";
+import { checkTask, environmentFailed, overlapsScope, proofKinds, reviewRequired } from "./checks.mjs";
 import { staleWorktreesSummary } from "./cleanup.mjs";
 import { loadConfig, parseSpec, repoDefaultWarning } from "./config.mjs";
 import { chooseSpec, insideClaudeCode } from "./executors.mjs";
+import { findingsOf } from "./findings.mjs";
 import { followBase, inherit } from "./follow.mjs";
 import { repoTop } from "./git.mjs";
-import { dirtySplit } from "./guard.mjs";
+import { dirtySplit, guardFailed, guardStatus } from "./guard.mjs";
 import { loadTask } from "./input.mjs";
-import { blockedRun, budget, stopRun, weakProof } from "./lifecycle.mjs";
+import { blockedRun, budget, pending, saveRunSnapshot, stopRun, weakProof } from "./lifecycle.mjs";
 import { cliModel, effortWarnings } from "./models.mjs";
 import { planNotes } from "./notes.mjs";
 import { fail, next, quote, step } from "./output.mjs";
 import { ensureDir, hash, readRun, repoKey, runsFor, validId, withLock, writeRun } from "./state.mjs";
 import { jobActive, jobsFor } from "./supervisor.mjs";
-import { assertSetupCommand, computeDiffHash, contextFiles, resolveSha, submodulePaths } from "./workspace.mjs";
+import { assertSetupCommand, computeDiffHash, contextFiles, resolveSha, submodulePaths, trustedGitDir } from "./workspace.mjs";
 
 // Approved plan: contract, warnings and scope extension.
 
@@ -28,9 +29,63 @@ function newCriteria(value) {
   }
 }
 
+const ADD_TEST = '{"finding":"R1-1","source":"/outside/a.test.js","target":"tests/a.test.js","criterion":["node","--test","tests/a.test.js"]}';
+
+// Adds a hidden test that reproduces a confirmed finding. It only adds a demand, so it needs no new approval, and
+// it has to fail on the current work: the next attempt receives that failure, without the test.
+function addTest(repo, run, text) {
+  const bad = (detail) => fail("invalid_arguments", `--add-test: ${detail}`, { flag: "--add-test" });
+  let given;
+  try { given = JSON.parse(text); } catch { bad(`needs JSON, such as ${ADD_TEST}.`); }
+  if (!given || typeof given !== "object" || Object.keys(given).some((key) => !["finding", "source", "target", "criterion"].includes(key))) bad(`accepts finding, source, target and criterion, such as ${ADD_TEST}.`);
+  if (!run.proof) bad("is for runs planned with proof.");
+  const blocked = blockedRun(run);
+  if (blocked) return blocked;
+  const known = (findingsOf(run) || []).some((item) => item.id === given.finding);
+  if (!known || run.judged?.[given.finding]?.status !== "confirmed") bad(`${given.finding} is not a confirmed finding of the last review. Judge it first with review --judge.`);
+  const guard = guardStatus(run);
+  if (!guard.ok) return guardFailed(run, guard);
+  const diff = computeDiffHash(run);
+  const problem = pending(run, diff, "verify");
+  if (problem) return problem;
+  const hidden = [{ source: given.source, target: given.target }];
+  const acceptance = given.criterion && !run.acceptance.some((argv) => hash(argv) === hash(given.criterion)) ? [...run.acceptance, given.criterion] : run.acceptance;
+  const { context_files, setup } = readPlan({ repo, approved: run.plan_id }).task;
+  const contract = { brief: run.brief, allowed_paths: run.allowed_paths, acceptance, tests: { ...(run.tests?.visible.length ? { visible: run.tests.visible } : {}), hidden } };
+  checkTask(contract);
+  const taken = [...(run.tests?.hidden || []).map((item) => item.target), ...diff.paths].filter((file) => overlapsScope(file, given.target));
+  if (taken.length) return { code: 8, body: { error: "hidden_test_conflict", message: `The path of the test is taken by ${taken.join(", ")}. Give another target.`, paths: taken, next_action: step.status(run.id), run } };
+  const stored = storeTests(repo, run.base_sha, contract, { exposed: exposedPaths(repo, { setup }, contextFiles(repo, context_files?.filter((file) => fs.existsSync(path.join(repo, file))))) });
+  const uncited = uncitedHidden(given.criterion ? [given.criterion] : acceptance, stored.tests.hidden);
+  if (uncited.length) bad(`no criterion runs ${given.target}. Give the command in criterion.`);
+  const tests = { visible: run.tests?.visible || [], hidden: [...(run.tests?.hidden || []), ...stored.tests.hidden] };
+  // Alone among the ones added for this diff: another one failing in the same command would pass for this one.
+  const others = (run.amendments || []).filter((item) => item.added_test && item.diff_hash === diff.diff_hash).map((item) => item.added_test);
+  const alone = { ...tests, hidden: tests.hidden.filter((item) => !others.includes(item.target)) };
+  const { checks } = runCriteria({ ...run, tests: alone, acceptance: given.criterion ? [given.criterion] : acceptance }, run.worktree, { gitDir: trustedGitDir(run), all: true });
+  const failing = checks.filter((check) => check.exit_code !== 0);
+  if (!failing.length) return { code: 8, body: { error: "test_already_passes", next_action: step.status(run.id), run } };
+  if (failing.every(environmentFailed)) return { code: 8, body: { error: "acceptance_cannot_run", fails_now: failing, next_action: step.status(run.id, "Fix the command of the test and add it again."), run } };
+  const at = new Date().toISOString();
+  // The tests added before for this same diff fail too: the executor hears of all of them.
+  const earlier = run.verification?.passed === false && run.verification.diff_hash === diff.diff_hash ? run.verification.checks.filter((check) => check.exit_code !== 0 && !failing.some(({ argv }) => hash(argv) === hash(check.argv))) : [];
+  const verification = { plan_id: run.plan_id, base_sha: run.base_sha, diff_hash: diff.diff_hash, passed: false, checks: [...earlier, ...failing.map((check) => ({ ...check, hidden: true }))], at };
+  const saved = saveRunSnapshot(repo, run, { ...run, tests, acceptance, status: "failed", verification, verdict: null,
+    judged: { ...run.judged, [given.finding]: { ...run.judged[given.finding], test: given.target } },
+    amendments: [...(run.amendments || []), { run: run.id, task_key: run.task_key, finding: given.finding, added_test: given.target, ...(acceptance === run.acceptance ? {} : { previous_acceptance: run.acceptance, acceptance }), diff_hash: diff.diff_hash, at }] });
+  if (!saved) return stopRun("run_changed_since_snapshot", step.status(run.id));
+  return { code: 0, body: { added: { finding: given.finding, target: given.target }, fails_now: failing.map(({ argv, exit_code, detail }) => ({ argv, exit_code, detail })), budget: budget(repo, saved),
+    ...(stored.warnings.length ? { warnings: stored.warnings } : {}),
+    next_action: step.retry(saved.id, "Read fails_now first: the test has to fail because of the finding, and not because the test is wrong. Add the tests of the other confirmed findings, and then run this.") } };
+}
+
 // Changes what the user approved, for the work already done: more paths, or other criteria.
 export function amend(opts) {
   const repo = repoTop(opts.repo || process.cwd());
+  if (opts["add-test"] !== undefined) {
+    if (opts["allow-path"] !== undefined || opts.acceptance !== undefined || opts.approved !== undefined) fail("invalid_arguments", "--add-test goes alone: it needs no approval.", { flag: "--add-test" });
+    return addTest(repo, readRun(repo, opts.run), opts["add-test"]);
+  }
   return withLock(repo, () => {
     const run = readRun(repo, opts.run);
     if (!run.plan_id || !fs.existsSync(run.worktree)) return stopRun("new_plan_required", step.plan(), run);
@@ -96,7 +151,7 @@ export function plan(opts) {
     const found = inherit(repo, given, (run) => readPlan({ repo, approved: run.plan_id }).task);
     previous = found.previous;
     return found.task;
-  });
+  }, { propertyTests: loadConfig(repo).config.property_tests !== false });
   const quota = budget(repo, { ...task, follows: previous });
   if (quota.remaining < (candidates?.length || 1)) {
     return { code: 3, body: { error: "cap_reached", ...quota, ...(candidates && { message: `Each candidate uses one attempt of the task_key: there are ${candidates.length}, and ${quota.remaining} left.` }) } };
@@ -122,6 +177,9 @@ export function plan(opts) {
   const context = contextFiles(repo, task.context_files);
   const base = followed ? followed.base : resolveSha(repo, "HEAD");
   const tests = task.tests && storeTests(repo, base, task, { exposed: exposedPaths(repo, task, context), inherited: previous?.run.tests?.hidden });
+  if (task.proof.bug && !namingTests(tests?.tests, task.acceptance).length) {
+    fail("proof_required", "No criterion names the test of the bug, so nothing can show that it fails on the original code. Add a criterion with its path or its folder.", { field: "acceptance" });
+  }
   const shared = { ...task, repo, base_sha: base, task_key: task.task_key ?? task.id, dirty, ...(tests && { tests: tests.tests }) };
   // Best-of-n: one contract per candidate, with its own id, and the group contract, which is the approved one.
   const contract = candidates
@@ -144,8 +202,9 @@ export function plan(opts) {
     ...scopeOverlaps(repo, task.allowed_paths), ...unlistedCriteria(repo, base, task), ...missingFiles(repo, base, task),
     ...(candidates ? [{ code: "candidates_cost", message: `Best-of-n: ${candidates.length} executors do the same task, using ${candidates.length} times the quota of one run. Say so when you ask for approval.` }] : [])];
   const describe = ({ spec, why }) => ({ executor: spec.executor, model: spec.model ?? "CLI default", effective_model: cliModel(spec) ?? "CLI default", effort: spec.effort ?? "CLI default", why, family: spec.family });
+  const proof = { proof: { ...task.proof, kind: proofKinds(task.proof) } };
   const review_required = reviewRequired(task, task.allowed_paths);
-  const choice = candidates ? { candidates: choices.map((item, i) => ({ run: contract.candidates[i].id, ...describe(item) })), review_required } : { ...describe(choices[0]), review_required };
+  const choice = candidates ? { candidates: choices.map((item, i) => ({ run: contract.candidates[i].id, ...describe(item) })), ...proof, review_required } : { ...describe(choices[0]), ...proof, review_required };
   const why = !followed || followed.shown.approval_needed.length ? "Only after the user approves this plan in the chat."
     : "Run it now: the request of the user covers it, because the scope, the criteria and the model are those they approved. Tell them what is in follows.user_changes.";
   return { code: 0, body: { plan: contract, plan_id: id, ...(followed ? { follows: followed.shown } : {}), choice, ...quota, ...outside, ...contextSummary, ...planNotes(repo, task.allowed_paths), ...(warnings.length ? { warnings } : {}), ...(stale ? { stale_worktrees: stale } : {}), next_action: next(`run --approved ${id}`, why) } };

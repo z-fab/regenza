@@ -39,6 +39,7 @@ Every command prints one JSON object to stdout.
 | `unknown_command` | Run `help`. |
 | `invalid_arguments` | Fix the option in `flag`. |
 | `invalid_contract` | Fix the field in `field`. |
+| `proof_required` | Say in `proof` how the task will be proven, and write the test it promises. See [contract.md](contract.md#proof). |
 | `unknown_field` | Remove the field in `field`. `removed: true` means it existed in an older version. |
 | `invalid_config` | Fix `field` in the file in `file`. |
 | `invalid_executor`, `invalid_model`, `invalid_effort` | Fix the value in `value`. |
@@ -115,6 +116,8 @@ Every command prints one JSON object to stdout.
 | `tests_run_not_verified`, `no_test_files` | Fix the run passed in `--with-tests-from`. |
 | `checks_failed` | Read `run.verification.checks` and retry. |
 | `acceptance_cannot_run` | The environment stopped a criterion. On the base (`criteria`), show the error to the user and fix the criterion or the setup in a new plan; `--ignore-environment` only if they say it is a false alarm. After the work is done, propose other criteria with `amend --acceptance`. See [contract.md](contract.md#acceptance-criteria). |
+| `bug_not_reproduced` | The test of the bug passes on the original code. Read the bug again, fix the test and plan again. |
+| `proof_missing` | Attach the tests with `verify --with-tests-from`. |
 | `acceptance_timeout` | Fix what blocks the criterion, or split it. |
 | `submodule_changed` | The diff changes a submodule or adds a nested repository (`files`). `deliver` does not write those: retry so the executor undoes it, and update the submodule by hand. |
 | `verification_mutated` | The criteria wrote to `mutated` or `main_changed`. Change the test. |
@@ -124,8 +127,12 @@ Every command prints one JSON object to stdout.
 
 | Code | What to do |
 | --- | --- |
-| `review_required` | Run `review` until it covers the current diff with the required independence. |
-| `review_findings` | Check the findings and accept with `--notes`. |
+| `review_required` | Run `review` until it covers the current diff with the required independence. `without_review` is only for when no other model is available and the user decides. |
+| `review_findings` | Check each finding in the code and record it with `review --judge`. In a run from before 2.3.0, accept with `--notes`. |
+| `finding_without_test` | Write a test that fails because of each finding and add it with `amend --add-test`, or judge it with `no_test`. |
+| `test_already_passes` | The test does not reproduce the finding. Fix it, or judge the finding again. |
+| `confirmed_findings` | Run `run --run <id>` to fix them. |
+| `review_rounds_exhausted` | Show the findings to the user: accept with their words, or one more round. |
 | `review_incomplete` | Read `review.coverage` and repeat. |
 | `invalid_review` | The review does not follow the schema (`errors`). Repeat. |
 | `review_invalidated`, `diff_changed_before_review` | The diff or the run changed. Review again. Another review of the same diff does not cause this. |
@@ -141,6 +148,7 @@ Every command prints one JSON object to stdout.
 | Code | What to do |
 | --- | --- |
 | `verdict_required` | Read the diff and decide with `finish`. |
+| `use_required` | Use the result, then accept with `--used` and `--not-seen`. |
 | `diff_changed_since_collect`, `diff_changed_since_verification`, `diff_changed_since_acceptance` | Verify and decide on the current diff. |
 | `group_still_running` | Wait for the other candidate or stop it. |
 | `group_already_delivered` | Reject this candidate. |

@@ -8,6 +8,7 @@ Required:
 - `brief`: the goal.
 - `allowed_paths`: exact relative paths, or folders with a trailing slash.
 - `acceptance`: commands as argument lists, such as `[["npm","test"]]`. There is no implicit shell.
+- `proof`: how the task will be proven. See [Proof](#proof).
 - `executor`: `claude`, `codex`, `cursor` or `antigravity`. Optional if the config has an `implement` default. `candidates` replaces it.
 
 Optional:
@@ -35,18 +36,35 @@ An unknown field is an error.
 - A review is also required when a path has a sensitive name as a segment: auth, security, permissions, migrations, payments, billing, wallet, secrets, credentials or production. Without `risk: high`, any level of independence is enough.
 - To widen the scope, `amend --run <id> --allow-path <path>` returns a proposal and its hash. Repeat with `--approved <hash>` only after the user's ok. The previous verification, reviews and verdict stop counting.
 
+## Proof
+
+```json
+"proof": {"kind": ["hidden", "property"], "why": "the total holds for any list", "bug": true}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `hidden`: a test the executor does not see. `property`: a rule that holds for any input, hidden or visible. `criteria`: only the acceptance commands. The first two can go together. |
+| `why` | One line: why this proof fits the task. The user sees it in the plan. |
+| `bug` | `true` for a bug fix: a test in `tests` has to fail on the original code. A criterion has to name that test, by its path or folder. If it passes, `run` stops with `bug_not_reproduced`, without an attempt. |
+| `tests_from` | The run that is writing the hidden tests. Until they are attached with `verify --with-tests-from`, the run is not accepted (`proof_missing`). |
+
+`plan` refuses with `proof_required` a contract without `proof`, without a reason or without the test it promises. Anything but `criteria` makes a review by another model mandatory. Changing the proof of an adjustment needs the user's ok.
+
 ## Adjustments
 
 ```json
 {"id": "fix-login-2", "follows": "fix-login", "brief": "Keep the query string in the return URL"}
 ```
 
+The `proof` is inherited, without `bug` and `tests_from`. When the adjustment changes logic, add a test for it.
+
 `follows` continues a delivery that may still be uncommitted. Everything but `id` and `brief` comes from the delivered run; what you give replaces it. A new `executor` without `model` uses that CLI's default. The attempts start again from zero. It does not go with `candidates` or `allow_dirty_base`.
 
 - **Where it starts.** The worktree has HEAD plus what is now in the main checkout: the local changes inside `allowed_paths` and the files of the earlier deliveries. The user's own edits are included and listed in `follows.user_changes`: tell the user. Changes elsewhere stay out, in `dirty_outside_scope`. Sensitive files, submodules and nested repositories stay out, in `left_out_of_base`.
 - **No commit for the user.** That state is a commit only on the `regenza/<id>` branch, which `cleanup` removes. The user's branch, HEAD and index do not change. Do not push `regenza/*` branches: they may hold uncommitted work.
 - **When it needs the user's ok.** `follows.approval_needed` lists why. It is empty when nothing the user approved changes: scope, criteria, tests, executor, model, effort, risk, context, limits and `task_key`. `setup` is always there when the contract has a `setup.command`, and `agent_config` when the uncommitted work touches agent configuration: both would use, outside the sandbox, what an executor wrote and nobody approved yet.
-- **Tests.** Hidden tests come along, also those attached with `--with-tests-from`. One that is already in the checkout, at its place, becomes read-only instead of hidden.
+- **Tests.** Hidden tests come along, also those attached with `--with-tests-from`. The delivery left them in the project, so they are read-only instead of hidden, also when the user changed them. One that the user removed stays hidden.
 - **What is checked.** The diff, the review and the delivery have only the adjustment. The criteria run on the earlier delivery plus the adjustment.
 - **If the checkout changes.** An edit in the scope after the plan gives `base_changed`, and after the run starts the guard blocks. Committing the delivery meanwhile is fine: acknowledge the new HEAD and deliver.
 - **Next adjustment.** Follow the last delivered run (`follows_outdated` names it). It works after the earlier worktree was cleaned up.
@@ -69,7 +87,7 @@ An unknown field is an error.
 "tests": {"visible": ["tests/login.test.js"], "hidden": [{"source": "/outside/the/repo/login.edge.test.js", "target": "tests/login.edge.test.js"}]}
 ```
 
-**Visible.** Files or folders already in the base. The executor can read and run them. A diff that touches one fails with `tests_tampered`. They cannot overlap `allowed_paths`.
+**Visible.** Files or folders already in the base. The executor can read and run them. A diff that touches one fails with `tests_tampered`. They cannot be listed in `allowed_paths`, but a folder there can contain them.
 
 **Hidden.** `plan` stores a copy of each `source` and ties its hash to the plan. The executor receives neither the file nor its path: in the prompt and in the feedback, a criterion that cites it becomes a number. You see everything in `verify` and `status`.
 
@@ -77,11 +95,12 @@ An unknown field is an error.
 - The criteria must run it, by its `target` or by its folder. If none names either, `plan` warns with `hidden_test_not_cited`.
 - If the diff touches the path of a hidden test, `verify` warns with `hidden_test_masks_diff`: the criteria ran your test, not the file the diff delivers.
 - `verify --with-tests-from <run>` never replaces a hidden test of the plan or of another run (`hidden_test_conflict`). Attaching the same run again replaces its own.
+- `amend --run <id> --add-test` adds one that reproduces a confirmed finding of the review. See [review.md](review.md#review).
 - Keep the `source` outside the checkout and delete it after `plan`.
 - A diff with an exact copy of a hidden test fails with `hidden_test_leaked`.
 - The note of `finish --accepted no --notes` goes to the executor. Regenza removes the names of the hidden tests and their lines of 8 characters or more. This is best effort: shorter lines and your own description of what they check go through.
 
-The criteria always run in a disposable copy of the worktree, with your tests on top: what they write never reaches the worktree. Without hidden tests, they can also read the original worktree, for an environment installed there with absolute paths, but not write to it. The delivered patch never contains the hidden tests.
+The criteria always run in a disposable copy of the worktree, with your tests on top: what they write never reaches the worktree. Without hidden tests, they can also read the original worktree, for an environment installed there with absolute paths, but not write to it. The patch of the executor never contains the hidden tests.
 
 If the diff touches the place of a hidden test, every criterion must also pass without the hidden tests, because the diff delivers that file, or its removal.
 
@@ -136,6 +155,8 @@ If a run stops with partial work, keep the diff and ask the user before changing
 ## Delivery
 
 `deliver` only works on an accepted run whose diff did not change. Without `--yes` it only lists the files. With `--yes`, in a disposable worktree at the current HEAD, it runs `setup.command` again, puts the patch on top and runs the criteria. Only then does it check the guard again and copy the files the criteria ran on to the main checkout, with no commit and no staging. If the user has local changes in the same files (`allow_dirty_base`), the criteria run with them included, and they stay. New commits in the main checkout are fine as long as you acknowledged them and the patch still applies. Other runs can go on during the setup and the criteria.
+
+The hidden tests are written along with the patch, uncommitted, so that the project keeps them: `delivered.tests` lists them. A path where the user already has something else is not touched: it is in `delivered.tests_not_copied`, with a `hidden_test_not_copied` warning.
 
 The setup runs before the patch because it is outside the sandbox: the executor's code does not run there. If the criteria need the setup to see the patch, such as new dependencies, `deliver_acceptance_failed` suggests `deliver --yes --setup-after-patch`. That runs code from the executor outside the sandbox: show the user the files in the diff that control the installation and wait for their ok.
 

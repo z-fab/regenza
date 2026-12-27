@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { criteriaLines, feedbackChecks, redact } from "./acceptance.mjs";
 import { executorNotes, notesOn } from "./notes.mjs";
-import { ensureDir, hash, latestReviews, readText, stateRoot } from "./state.mjs";
+import { findingsToFix } from "./findings.mjs";
+import { ensureDir, readText, stateRoot } from "./state.mjs";
 
 // What the executor receives: role, contract and feedback from the previous attempt.
 
@@ -52,19 +53,6 @@ export function feedbackOf(run) {
 // Fields a new attempt consumes.
 export const TAKE_FEEDBACK = { refusal: undefined, deliver_failure: undefined, rejected: undefined };
 
-// Findings of the code reviews of the last reviewed diff (in an incremental one, those still open already come
-// in the review).
-function openFindings(run) {
-  return latestReviews(run).filter((item) => item.findings).flatMap((item) => {
-    try {
-      const { report } = JSON.parse(fs.readFileSync(item.file, "utf8"));
-      return hash(report) === item.report_hash ? report.findings.slice(0, 20) : [];
-    } catch {
-      return [];
-    }
-  });
-}
-
 const DELIVER_FAILURES = {
   deliver_conflict: "The patch does not apply cleanly to the current HEAD of the repository:",
   deliver_acceptance_failed: "The patch applied to the current HEAD of the repository failed during delivery:",
@@ -72,7 +60,7 @@ const DELIVER_FAILURES = {
 
 function feedbackBlock(run) {
   const { checks, refusal, deliver_failure: delivery, rejected } = feedbackOf(run);
-  const findings = openFindings(run);
+  const findings = findingsToFix(run);
   const short = (value) => String(value || "").slice(0, 600);
   const checkLines = (items) => items.map((check) => (check.hidden
     ? `- ${check.criterion}: a coordinator test that you do not receive failed. Review the brief and the edge cases.`

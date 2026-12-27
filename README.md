@@ -27,7 +27,7 @@ You only talk to your agent, in your language:
 
 - **"Done" means the checks passed.** Regenza runs the agreed commands itself. An executor that only says it finished does not count.
 - **Your checkout stays yours.** Agents work in separate worktrees. Regenza never commits, merges, pushes or deploys.
-- **A second pair of eyes.** Another model can review the diff, and has to when the change is risky.
+- **A second pair of eyes.** Another model reviews the diff, and has to when the change has logic or risk. Your agent checks each finding, and a confirmed defect becomes a failing test before it is fixed.
 - **You choose who does what.** Regenza never picks a model or provider on its own.
 - **Closing the session does not lose the work.** Runs continue in the background, and a retry starts from what failed.
 
@@ -78,7 +78,7 @@ flowchart LR
 1. **Plan.** A contract sets the goal, the executor, the paths it may change and the commands that must pass. Nothing is chosen for you: the executor comes from the contract or your config. You approve this exact plan.
 2. **Run.** The executor works in its own worktree, in a process that keeps going if your session ends. A retry sends it what failed.
 3. **Verify.** The approved commands run in a sandbox with no network and restricted writes. If the sandbox is not available, nothing passes.
-4. **Review.** Another model reviews the diff. This is mandatory for risky changes, and Regenza records how independent the reviewer was.
+4. **Review.** Another model reviews the diff. This is mandatory for logic and risky changes, and Regenza records how independent the reviewer was.
 5. **Accept and deliver.** Regenza tests the accepted patch on your current HEAD and then applies it to your checkout, with no commit and no staging. It never merges, pushes or deploys.
 
 If something changes in your main checkout inside the task's scope, Regenza blocks verification, review, acceptance and delivery. Other changes only need an acknowledgement.
@@ -92,7 +92,7 @@ If something changes in your main checkout inside the task's scope, Regenza bloc
 | Parallel tasks | Independent tasks run at the same time. You are warned if two touch the same paths. |
 | A review of a delegated change | Another model reads the diff and reports findings, which your agent checks in the code. |
 | A second opinion | One model or a panel of up to three answers a question without editing code. It can also look at screenshots. |
-| Tests the executor does not write | You or your agent write them first, visible or hidden. How well hidden tests stay hidden depends on each executor's sandbox: see the [limits](skills/regenza/references/contract.md#limits). |
+| Tests the executor does not write | Your agent writes them first, visible or hidden, for every task with logic, and the delivery leaves them in your project. How well hidden tests stay hidden depends on each executor's sandbox: see the [limits](skills/regenza/references/contract.md#limits). |
 | Learning from mistakes | Notes about the repository: a mistake found once becomes a scenario that later plans, executors and reviewers check. Your agent decides what to keep, and you can turn it off. |
 | Best-of-n | Two or three models do the same task and you pick one. It costs two to three times the usage. |
 
@@ -106,7 +106,9 @@ regenza plan --repo . --task - <<'JSON'
  "brief": "The last page repeats the first item. Fix it and add a test.",
  "executor": "codex",
  "allowed_paths": ["src/pagination/", "tests/pagination.test.js"],
- "acceptance": [["node", "--test", "tests/pagination.test.js"]]}
+ "acceptance": [["node", "--test", "tests/pagination.test.js"], ["node", "--test", "tests/last-page.test.js"]],
+ "proof": {"kind": "hidden", "why": "the last page is an edge case", "bug": true},
+ "tests": {"hidden": [{"source": "/tmp/last-page.test.js", "target": "tests/last-page.test.js"}]}}
 JSON
 
 # You approve the plan. The run works in its own worktree and is verified at the end.
@@ -115,7 +117,7 @@ regenza wait --repo . --run fix-pagination
 
 # Another model reads the diff. Your agent reads it too, and accepts or rejects it.
 regenza review --repo . --run fix-pagination --executor cursor --model <model>
-regenza finish --repo . --run fix-pagination --accepted yes --notes "Read the diff; the new test covers the last page."
+regenza finish --repo . --run fix-pagination --accepted yes --used "Opened the last page: no repeated item." --not-seen "Mobile layout."
 
 # Your agent delivers it. The patch lands in your checkout, not committed, for you to review.
 regenza deliver --repo . --run fix-pagination --yes

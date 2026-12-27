@@ -35,6 +35,7 @@ Everything is optional.
 - `harnesses`: the only executors allowed.
 - `never`: `executor` or `executor:model-glob`, with `*` and `?`. A model glob does not match a call without `model`, because the CLI's default is unknown.
 - `notes`: `false` turns off the [notes board](notes.md): no notes are sent, asked for or saved. If either file has `false`, it is off.
+- `property_tests`: `false` when the user does not want a property testing library. `init --property-tests yes|no` saves it, with `--repo-local` for one project. The answer of the repository wins.
 - `defaults`: `executor` or `executor:model` for `implement` and `review`; one to three of them for `ask`.
 
 `harnesses` and `never` apply to `plan`, `review` and `ask`. A forbidden choice stops with `executor_forbidden`.
@@ -45,4 +46,4 @@ Without a global file, the defaults of the repository still apply, but then the 
 
 ## One harness
 
-With a single harness, use different models to implement and to review. With `risk: high`, the reviewer must be another model, and accepting warns that the review is not `cross_family`.
+With a single harness, use different models to implement and to review. With logic or `risk: high`, the reviewer must be another model, and accepting warns that the review is not `cross_family`.

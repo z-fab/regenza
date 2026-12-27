@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runCriteria } from "./acceptance.mjs";
+import { namingTests, runCriteria } from "./acceptance.mjs";
 import { environmentFailed } from "./checks.mjs";
+import { retryProblem, userSaid } from "./findings.mjs";
 import {
   agyOutcome, answerFrom, canaryNext, claudeOutcome, commandFor, effectiveModel, errorEvents, insideClaudeCode, sessionIdFrom, sessionLost,
   sessionToResume
@@ -82,6 +83,14 @@ function baselineOf(run, worktree, gitDir, { approved, groupPlan, ignoreEnvironm
       next_action: [step.plan("Show the error to the user. Then fix the criterion or the setup in a new plan, which may use the same id."),
         next(`run --approved ${groupPlan || approved} --ignore-environment`, "Only if the user says it is a false alarm: goes on with the same plan.")] });
   }
+  // A bug is proven by a test that fails because of it. What only the environment stopped proves nothing.
+  if (run.proof?.bug) {
+    const proving = namingTests(run.tests, checks, (check) => check.argv);
+    if (!proving.some((check) => check.exit_code !== 0)) {
+      fail("bug_not_reproduced", undefined, { exit: 8, criteria: proving.map(({ argv }) => argv),
+        next_action: step.plan("Fix the test until it fails because of the bug, and plan again. The same id can be used.") });
+    }
+  }
   const passing = checks.filter((check) => check.exit_code === 0).map((check) => check.argv);
   const warnings = passing.length ? [{ code: "acceptance_passes_on_base", criteria: passing,
     message: `Already passes in the base, before any change: ${passing.map((argv) => JSON.stringify(argv)).join(", ")}. Such a criterion does not prove the task was done.` }] : [];
@@ -152,6 +161,7 @@ function prepare(opts) {
       brief: task.brief,
       plan_id: opts.approved,
       risk: task.risk || "normal",
+      ...(task.proof ? { proof: task.proof } : {}),
       allowed_paths: task.allowed_paths,
       family: task.family,
       presumed_family: task.presumed || undefined,
@@ -208,6 +218,8 @@ function handoff(opts) {
     if (!run.plan_id || run.executor !== "claude" || !STARTABLE.has(run.status)) {
       return stopRun("write_not_allowed", step.status(run.id), run);
     }
+    const { problem } = retryProblem(run);
+    if (problem) return problem;
     const quota = budget(repo, run);
     if (!quota.remaining) return { code: 3, body: { error: "cap_reached", ...quota, next_action: retryNext(run), run } };
     const file = path.join(repoKey(repo).dir, "handoffs", `${run.id}.md`);
@@ -245,6 +257,9 @@ function reserve(repo, id, snapshot, command) {
     if (blocked) {
       return { code: 4, body: { error: "pool_limited", pool_key: blocked.key, resets_at: blocked.pool.until, next_action: retryNext(current), run: current } };
     }
+    // Again here, under the lock: a review may have ended since the call started.
+    const { problem } = retryProblem(current);
+    if (problem) return problem;
     const quota = budget(repo, current);
     if (!quota.remaining) return { code: 3, body: { error: "cap_reached", ...quota, next_action: retryNext(current) } };
     // Cursor (--trust) and agy load agent config from the directory. In a worktree another executor already
@@ -464,6 +479,12 @@ export async function launch(opts) {
   const current = readJob(repo, id);
   if (jobActive(current)) return busy(current);
   if (!again) checkPrepare(repo, task);
+  const said = userSaid(opts);
+  if (again) {
+    const { problem, extend } = retryProblem(task, said);
+    if (problem) return problem;
+    if (extend) updateRun(repo, id, (run) => ({ ...run, review_limit: extend, extended: [...(run.extended || []), { rounds: extend, user_said: said, at: new Date().toISOString() }] }));
+  } else if (said) fail("invalid_arguments", "--user-said goes with run --run <id>, for one more round of fixes.", { flag: "--user-said" });
   if (task.executor === "claude" && insideClaudeCode() && (!again || task.plan_id)) {
     const result = await execute(again ? { repo, run: id } : { repo, approved: opts.approved, groupPlan: opts.groupPlan, ignoreEnvironment }).catch((error) => {
       // A candidate that did not get to have a run stays in the group, with why.

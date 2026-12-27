@@ -28,9 +28,10 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["severity", "file", "line", "summary", "failure_scenario"],
+        "required": ["severity", "kind", "file", "line", "summary", "failure_scenario"],
         "properties": {
           "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+          "kind": { "type": "string", "enum": ["defect", "weak_test", "out_of_scope", "convention"] },
           "file": { "type": "string" },
           "line": { "type": ["integer", "null"] },
           "summary": { "type": "string" },

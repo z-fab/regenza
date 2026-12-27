@@ -95,7 +95,8 @@ const command = (repo, verb, rest) => `regenza ${verb} --repo ${fs.realpathSync(
 const commandsOf = (body) => [].concat(body.next_action ?? []).map((item) => item.command);
 
 function cli(args, env = {}, input) {
-  const result = spawnSync(process.execPath, [dispatch, ...args], {
+  const used = args[0] === "finish" && args[args.indexOf("--accepted") + 1] === "yes" && !args.includes("--used") ? ["--used", "ran it", "--not-seen", "none"] : [];
+  const result = spawnSync(process.execPath, [dispatch, ...args, ...used], {
     encoding: "utf8",
     env: dispatchEnv(env), input,
   });
@@ -136,6 +137,8 @@ function decide(args, env = {}) {
   return run(["finish", ...args], env);
 }
 
+const acceptCommand = (repo, id) => command(repo, "finish", `--run ${id} --accepted yes --used '<what you ran and saw>' --not-seen '<what you did not check>'`);
+
 // Accepts again, acknowledging what changed in the main checkout (a new commit, for example).
 function acknowledge(repo, id) {
   const opts = ["--repo", repo, "--run", id, "--accepted", "yes"];
@@ -153,9 +156,15 @@ function task(repo, extra) {
     allowed_paths: ["from-executor.txt", "done.txt", "partial.txt", "from-claude.txt"],
     acceptance: [["test", "-f", "README.md"]],
     timeout_sec: 30,
+    ...proofFor(extra),
     ...extra,
   }, null, 2));
   return file;
+}
+
+// The proof that asks for no more than the test is about: only criteria, unless there are hidden tests.
+function proofFor({ tests, follows }) {
+  return follows ? {} : { proof: { kind: tests?.hidden?.length ? "hidden" : "criteria", why: "test" } };
 }
 
 function writeFake(mode) {
@@ -780,7 +789,7 @@ test("single guard: a change outside the scope in the main checkout does not blo
   assert(/^[a-f0-9]{64}$/.test(verified.body.ack_hash), JSON.stringify(verified.body));
   const asked = decide(["--repo", repo, "--run", "ack-run", "--accepted", "yes"]);
   assert(asked.status === 8 && asked.body.error === "ack_required" && asked.body.ack_hash === verified.body.ack_hash, JSON.stringify(asked.body));
-  strict.equal(asked.body.next_action.command, command(repo, "finish", `--run ack-run --accepted yes --ack ${asked.body.ack_hash}`));
+  strict.equal(asked.body.next_action.command, command(repo, "finish", `--run ack-run --accepted yes --used 'ran it' --not-seen none --ack ${asked.body.ack_hash}`));
   // The set changed after the acknowledgement: the old hash no longer counts.
   fs.writeFileSync(path.join(repo, ".decizo", "cards", "x", "x.md"), "forged\n");
   const stale = decide(["--repo", repo, "--run", "ack-run", "--accepted", "yes", "--ack", asked.body.ack_hash]);
@@ -941,6 +950,7 @@ test("two reviews of the same diff at the same time are both kept, and the findi
   assert(recorded.status === 0, JSON.stringify(recorded.body));
   strict.equal(run(["finish", ...opts, "--accepted", "yes"]).body.error, "review_findings");
   // A decision made meanwhile is not undone by a review that arrives late.
+  strict.equal(run(["review", ...opts, "--judge", JSON.stringify([{ id: "R1-1", status: "rejected", why: "Checked." }])]).status, 0);
   const second = path.join(scratch, "par-gate-2");
   const tardy = slow(second, {});
   await waiting(second);
@@ -1535,7 +1545,7 @@ test("security: agent config with other case or accents, replaced link and write
 test("a plan on stdin binds approval, scope, base and setup", () => {
   const repo = makeRepo("plan");
   const env = { ORCHESTRATOR_CODEX_BIN: writeFake("ok") };
-  const data = { id: "plan", executor: "codex", brief: "Fix reading", allowed_paths: ["src/"], acceptance: [["true"]] };
+  const data = { id: "plan", executor: "codex", brief: "Fix reading", allowed_paths: ["src/"], acceptance: [["true"]], proof: { kind: "criteria", why: "test" } };
   const plan = (extra = {}) => run(["plan", "--repo", repo, "--task", "-"], env, JSON.stringify({ ...data, ...extra }));
   const planned = plan();
   assert(planned.body.plan.executor === "codex" && planned.body.plan.model === null);
@@ -2418,7 +2428,7 @@ test("run returns the id at once; status, wait with a time limit and refusals wh
   assert(expired.status === 9 && expired.body.error === "wait_timeout" && expired.body.status === "running", JSON.stringify(expired.body));
   fs.writeFileSync(gate, "");
   const done = cli(["wait", ...opts]);
-  assert(done.status === 0 && done.body.run.status === "verified" && done.body.verification.passed && done.body.guard_ok && commandsOf(done.body)[0] === command(repo, "finish", "--run dst-run --accepted yes"), JSON.stringify(done.body));
+  assert(done.status === 0 && done.body.run.status === "verified" && done.body.verification.passed && done.body.guard_ok && commandsOf(done.body)[0] === acceptCommand(repo, "dst-run"), JSON.stringify(done.body));
   strict.deepEqual(cli(["wait", ...opts]).body, done.body);
   assert(cli(["status", ...opts]).body.run.status === "verified");
   assert(cli(["cancel", ...opts]).body.error === "run_not_running");
@@ -2588,6 +2598,7 @@ test("run --run gives the executor the failed criteria and the open findings, an
   const review = run(["review", ...opts, "--executor", "claude"], { ...env, FAKE_REVIEW: JSON.stringify({ summary: "one finding", diff_read: true, limitations: [],
     files_reviewed: ["done.txt", "partial.txt", "fixed.txt"], findings: [{ severity: "high", file: "done.txt", line: 7, summary: "loses the last line", failure_scenario: "file without a final newline" }] }) });
   assert(review.status === 0, JSON.stringify(review.body));
+  assert(cli(["review", ...opts, "--judge", JSON.stringify([{ id: "R1-1", status: "confirmed", why: "it does", no_test: "in another test" }])]).status === 0);
   const third = run(["run", ...opts], env);
   assert(third.status === 0 && third.body.run.resumed_session === "thr_gate", JSON.stringify(third.body));
   const [a, b, c] = fs.readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -2904,7 +2915,7 @@ test("with hidden tests, a failure that also happens without them reaches the ex
   assert(input.includes("visible-failed") && !LEAKS.test(input), input);
 });
 
-test("deliver runs the criteria with the hidden tests, which never enter the patch, and its failure goes back to the executor", () => {
+test("deliver runs the criteria with the hidden tests, which go along but not in the patch, and its failure goes back to the executor", () => {
   const { repo, tests } = testedRepo("hidden-delivery");
   const calls = path.join(scratch, "hidden-delivery.jsonl");
   fs.rmSync(calls, { force: true });
@@ -2918,8 +2929,9 @@ test("deliver runs the criteria with the hidden tests, which never enter the pat
   git(repo, ["add", "breaks.txt"]);
   git(repo, ["commit", "-m", "breaks"]);
   const accept = () => {
-    const asked = decide([...opts, "--accepted", "yes"]);
-    return asked.body.ack_hash ? decide([...opts, "--accepted", "yes", "--ack", asked.body.ack_hash]) : asked;
+    const yes = [...opts, "--accepted", "yes", "--user-said", "go on"];
+    const asked = decide(yes);
+    return asked.body.ack_hash ? decide([...yes, "--ack", asked.body.ack_hash]) : asked;
   };
   assert(accept().status === 0);
   const broken = cli(["deliver", ...opts, "--yes"]);
@@ -2934,8 +2946,8 @@ test("deliver runs the criteria with the hidden tests, which never enter the pat
   assert(accept().status === 0);
   const delivered = cli(["deliver", ...opts, "--yes"]);
   assert(delivered.status === 0, JSON.stringify(delivered.body));
-  strict.equal(git(repo, ["status", "--porcelain", "--untracked-files=all"]), "?? sum.txt");
-  assert(!fs.readdirSync(path.join(repo, "tests")).includes("border.hidden.sh"), "the hidden test was delivered");
+  strict.equal(git(repo, ["status", "--porcelain", "--untracked-files=all"]), "?? sum.txt\n?? tests/border.hidden.sh");
+  strict.deepEqual([delivered.body.delivered.files, delivered.body.delivered.tests], [["A\tsum.txt"], ["tests/border.hidden.sh"]]);
 });
 
 test("deliver_conflict enters the feedback of the next attempt", () => {
@@ -3018,7 +3030,7 @@ test("plan refuses tests the executor could see or change", () => {
   const hidden = (value) => ({ tests: { hidden: [{ source, target: "tests/border.hidden.sh", ...value }] } });
   fs.writeFileSync(path.join(repo, "loose.sh"), "exit 0 # loose\n");
   const cases = [
-    [{ allowed_paths: ["tests/"], tests: { visible: tests.visible } }, "invalid_contract", "tests.visible"],
+    [{ allowed_paths: ["tests/visible.sh"], tests: { visible: tests.visible } }, "invalid_contract", "tests.visible"],
     [{ tests: { visible: ["tests/missing.sh"] } }, "invalid_contract", "tests.visible"],
     [hidden({ target: "../outside.sh" }), "invalid_contract", "tests.hidden"],
     [hidden({ source: path.join(repo, "tests", "visible.sh") }), "hidden_test_exposed", "tests.hidden"],
@@ -3142,11 +3154,14 @@ function editRun(repo, id, change) {
 }
 
 // A verified run with these files in its diff, accepted unless told otherwise. Returns its worktree.
+// A task with hidden tests needs a review, which these tests are not about.
+const noReviewer = ({ tests }) => (tests?.hidden ? ["--user-said", "go on"] : []);
+
 function deliverable(repo, id, files, extra = {}, { accept = true } = {}) {
   const env = { ORCHESTRATOR_CODEX_BIN: writeScriptFake(), FAKE_FILES: JSON.stringify(files) };
   const done = run(["run", "--repo", repo, "--approved", approve(repo, { id, allowed_paths: Object.keys(files), ...extra }, env)], env);
   assert(done.status === 0, JSON.stringify(done.body));
-  if (accept) assert(decide(["--repo", repo, "--run", id, "--accepted", "yes"]).status === 0, "accept");
+  if (accept) assert(decide(["--repo", repo, "--run", id, "--accepted", "yes", ...noReviewer(extra)]).status === 0, "accept");
   return done.body.run.worktree;
 }
 
@@ -3660,7 +3675,7 @@ test("best-of-n: of two acceptances at the same time only one stands, and work d
   const env = { ORCHESTRATOR_CODEX_BIN: writeScriptFake(), ORCHESTRATOR_CURSOR_BIN: writeScriptFake(), FAKE_FILES: JSON.stringify({ "sum.txt": "ok\n" }) };
   const contract = { id: "gch", executor: undefined, candidates: ["codex:gpt-6.2-sol", "cursor:composer-2.5"], allowed_paths: ["sum.txt"], acceptance: [["sh", "tests/visible.sh"]] };
   assert(run(["run", "--repo", repo, "--approved", approve(repo, contract, env)], env).status === 0);
-  const accept = (id, extra) => background(["finish", "--repo", repo, "--run", id, "--accepted", "yes"], extra);
+  const accept = (id, extra) => background(["finish", "--repo", repo, "--run", id, "--accepted", "yes", "--used", "ran it", "--not-seen", "none"], extra);
   // The first one stops between the check of the group and the record; the second starts meanwhile.
   const gate = gateFile("group-choice");
   const slow = hookedGit("group-choice", " rev-parse --abbrev-ref HEAD ", { before: `while [ ! -e '${gate}' ]; do sleep 0.05; done` });
@@ -3775,10 +3790,10 @@ test("best-of-n: one candidate passes the hidden test and the other does not; th
   const done = cli(["wait", ...group]);
   assert(done.status === 0 && done.body.done, JSON.stringify(done.body));
   strict.deepEqual(done.body.ranking.map((item) => [item.position, item.run, item.eligible]), [[1, "mlh-b", true], [2, "mlh-a", false]]);
-  assert(done.body.ranking[1].error === "checks_failed" && done.body.ranking[1].hidden && commandsOf(done.body)[0] === command(repo, "finish", "--run mlh-b --accepted yes"), JSON.stringify(done.body));
+  assert(done.body.ranking[1].error === "checks_failed" && done.body.ranking[1].hidden && commandsOf(done.body)[0] === command(repo, "review", "--run mlh-b"), JSON.stringify(done.body));
   const [a, b] = ["mlh-a", "mlh-b"].map((id) => cli(["status", "--repo", repo, "--run", id]).body.run);
   assert(a.task_key === "mlh" && b.task_key === "mlh" && a.group === "mlh" && a.worktree !== b.worktree && a.base_sha === b.base_sha);
-  const accepted = decide(["--repo", repo, "--run", "mlh-b", "--accepted", "yes"]);
+  const accepted = decide(["--repo", repo, "--run", "mlh-b", "--accepted", "yes", "--user-said", "go on"]);
   assert(accepted.status === 0 && accepted.body.refused.join() === "mlh-a", JSON.stringify(accepted.body));
   const refused = cli(["status", "--repo", repo, "--run", "mlh-a"]).body.run;
   assert(refused.verdict.accepted === false && /mlh-b was accepted/.test(refused.verdict.notes), JSON.stringify(refused.verdict));
@@ -4193,7 +4208,7 @@ function adjust(repo, id, follows, files, extra = {}) {
   assert(done.status === 0, JSON.stringify(done.body));
   return { planned: planned.body, done: done.body.run };
 }
-const acceptRun = (repo, id) => decide(["--repo", repo, "--run", id, "--accepted", "yes"]);
+const acceptRun = (repo, id, said = []) => decide(["--repo", repo, "--run", id, "--accepted", "yes", ...said]);
 const deliverYes = (repo, id) => cli(["deliver", "--repo", repo, "--run", id, "--yes"]);
 const readIn = (repo, file) => fs.readFileSync(path.join(repo, file), "utf8");
 function firstDelivery(name, files, extra) {
@@ -4277,11 +4292,13 @@ test("follows keeps the hidden tests of the delivered run after their source is 
   fs.writeFileSync(source, "grep -q b src/b.txt\n");
   const repo = firstDelivery("follow-hidden", { "src/b.txt": "b\n" }, { acceptance: [["sh", "checks/follow-hidden.sh"]], tests: { hidden: [{ source, target: "checks/follow-hidden.sh" }] } });
   fs.rmSync(source);
+  // The delivery left it in the project, and the user dropped it.
+  fs.rmSync(path.join(repo, "checks/follow-hidden.sh"));
   const { planned, done } = adjust(repo, "two", "one", { "src/c.txt": "c\n" });
   strict.deepEqual(planned.follows.approval_needed, []);
   strict.equal(planned.plan.tests.hidden[0].source, source);
   strict.equal(done.status, "verified");
-  strict.equal(acceptRun(repo, "two").status, 0);
+  strict.equal(acceptRun(repo, "two", ["--user-said", "go on"]).status, 0);
   assert(deliverYes(repo, "two").body.applied);
 });
 
@@ -4362,6 +4379,7 @@ test("follows inherits the hidden tests attached with --with-tests-from", () => 
   strict.equal(cli(["verify", "--repo", repo, "--run", "one", "--with-tests-from", "tst"]).status, 0);
   strict.equal(acceptRun(repo, "one").status, 0);
   assert(deliverYes(repo, "one").body.applied);
+  fs.rmSync(path.join(repo, "checks"), { recursive: true });
   const env = { ORCHESTRATOR_CODEX_BIN: writeScriptFake(), FAKE_FILES: JSON.stringify({ "src/b.txt": "x\n" }) };
   const planned = planFollow(repo, "two", "one", {}, env);
   strict.deepEqual(planned.body.follows.approval_needed, []);
@@ -4371,7 +4389,7 @@ test("follows inherits the hidden tests attached with --with-tests-from", () => 
   fs.mkdirSync(path.join(repo, "checks"));
   fs.writeFileSync(path.join(repo, "checks/t.sh"), "grep -q b src/b.txt\n");
   const demoted = planFollow(repo, "three", "one", { allowed_paths: ["src/", "checks/"] });
-  strict.deepEqual(demoted.body.follows.approval_needed, ["allowed_paths", "tests"], JSON.stringify(demoted.body));
+  strict.deepEqual([demoted.body.follows.approval_needed, demoted.body.plan.tests.visible], [["allowed_paths"], ["checks/t.sh"]], JSON.stringify(demoted.body));
 });
 
 test("a secret in a secret folder, or filled in after the delivery, stays out of the adjustment and of git", () => {
@@ -4444,6 +4462,9 @@ test("a hidden test does not leak through an adjustment: its first source in the
   const text = "grep -q b src/b.txt # unique hidden line\n";
   fs.writeFileSync(source, text);
   const repo = firstDelivery("follow-leak", { "src/b.txt": "b\n" }, { acceptance: [["sh", "checks/other.sh"]], tests: { hidden: [{ source, target: "checks/other.sh" }] } });
+  // The user dropped the test that the delivery left, and git forgot it.
+  fs.rmSync(path.join(repo, "checks"), { recursive: true });
+  git(repo, ["prune", "--expire=now"]);
   strict.equal(planFollow(repo, "two", "one", { brief: `Look at ${source}` }).body.error, "hidden_test_exposed");
   fs.writeFileSync(path.join(repo, "src/copy.sh"), text);
   const blob = git(repo, ["hash-object", "src/copy.sh"]);
@@ -4493,6 +4514,9 @@ test("what changes between the plan and the run, or is written over a left-out s
   const text = "grep -q b src/b.txt # late hidden line\n";
   fs.writeFileSync(source, text);
   const repo = firstDelivery("follow-late", { "src/b.txt": "b\n" }, { acceptance: [["sh", "checks/late.sh"]], tests: { hidden: [{ source, target: "checks/late.sh" }] } });
+  // The delivery left the test in the project. Here the user dropped it, and git forgot it.
+  fs.rmSync(path.join(repo, "checks"), { recursive: true });
+  git(repo, ["prune", "--expire=now"]);
   const planned = planFollow(repo, "two", "one");
   fs.writeFileSync(path.join(repo, "src/copy.sh"), text);
   const has = (file) => spawnSync("git", ["cat-file", "-e", git(repo, ["hash-object", file])], { cwd: repo }).status === 0;
@@ -4501,7 +4525,7 @@ test("what changes between the plan and the run, or is written over a left-out s
   fs.rmSync(path.join(repo, "src/copy.sh"));
   fs.writeFileSync(path.join(repo, "src/.env"), "TOKEN=live-3\n");
   adjust(repo, "three", "one", { "src/.env": "TOKEN=\n" });
-  strict.equal(acceptRun(repo, "three").status, 0);
+  strict.equal(acceptRun(repo, "three", ["--user-said", "go on"]).status, 0);
   strict.deepEqual([deliverYes(repo, "three").body.error, readIn(repo, "src/.env"), has("src/.env")], ["deliver_conflict", "TOKEN=live-3\n", false]);
   const { sha256 } = planned.body.plan.tests.hidden[0];
   const stored = path.join(path.dirname(path.dirname(runFile(runOf(repo, "one")))), "hidden", sha256);

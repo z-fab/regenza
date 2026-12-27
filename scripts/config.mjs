@@ -37,7 +37,7 @@ function validRule(rule) {
 export function validate(config, file) {
   const bad = (detail, field) => fail("invalid_config", `Invalid configuration in ${file}: ${detail}`, { file, field });
   if (!config || typeof config !== "object" || Array.isArray(config)) bad("expected a JSON object.");
-  for (const key of Object.keys(config)) if (!["harnesses", "never", "defaults", "notes"].includes(key)) bad(`unknown field ${key}.`, key);
+  for (const key of Object.keys(config)) if (!["harnesses", "never", "defaults", "notes", "property_tests"].includes(key)) bad(`unknown field ${key}.`, key);
   if (config.harnesses !== undefined && (!Array.isArray(config.harnesses) || config.harnesses.some((h) => !EXECUTORS.includes(h)))) {
     bad(`harnesses accepts ${EXECUTORS.join(", ")}.`, "harnesses");
   }
@@ -45,6 +45,7 @@ export function validate(config, file) {
     bad('never accepts "executor" or "executor:model-glob", such as "cursor:claude-*".', "never");
   }
   if (config.notes !== undefined && typeof config.notes !== "boolean") bad("notes accepts true or false.", "notes");
+  if (config.property_tests !== undefined && typeof config.property_tests !== "boolean") bad("property_tests accepts true or false.", "property_tests");
   const defaults = config.defaults ?? {};
   if (typeof defaults !== "object" || Array.isArray(defaults)) bad("defaults must be an object.", "defaults");
   for (const [key, value] of Object.entries(defaults)) {
@@ -110,6 +111,12 @@ export function loadConfig(repo, env = process.env) {
   if (global?.notes === false || local?.notes === false) {
     config.notes = false;
     sources.notes = global?.notes === false && local?.notes === false ? "global+repo" : global?.notes === false ? "global" : "repo";
+  }
+  // The answer of the user about installing a property testing library: the one of the repository wins.
+  const property = local?.property_tests ?? global?.property_tests;
+  if (property !== undefined) {
+    config.property_tests = property;
+    sources.property_tests = local?.property_tests !== undefined ? "repo" : "global";
   }
   const defaults = {};
   for (const key of ACTIVITIES) {

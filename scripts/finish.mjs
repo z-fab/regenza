@@ -2,10 +2,11 @@ import path from "node:path";
 import { classifyCleanup, removeRunWorktree } from "./cleanup.mjs";
 import { repoTop } from "./git.mjs";
 import { groupProblem, refuseSiblings } from "./group.mjs";
+import { findingsLeft, userSaid } from "./findings.mjs";
 import { ackRequired, guardStatus } from "./guard.mjs";
 import { AFTER_DELIVERY, blockedRun, independenceWarning, interruptedRun, pending, retrySteps, runningState, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
 import { notesToJudge } from "./notes.mjs";
-import { fail, step } from "./output.mjs";
+import { fail, next, quote, step } from "./output.mjs";
 import { readRun, withLock } from "./state.mjs";
 import { verify } from "./verify.mjs";
 import { boundTo, computeDiffHash } from "./workspace.mjs";
@@ -64,7 +65,7 @@ function finishRun(opts) {
   if (run.verdict?.accepted && boundTo(run.verdict, run, diff)) {
     return { code: 0, body: { run, accepted: true, next_action: step.deliver(run.id) } };
   }
-  const problem = pending({ ...run, review_notes: opts.notes }, diff, "verdict");
+  const problem = pending({ ...run, review_notes: opts.notes, user_said: userSaid(opts), accepted_findings: useOf(opts).accepted_findings }, diff, "verdict");
   if (problem) return problem;
   return stopRun("verdict_required", step.decide(run.id), run);
 }
@@ -78,6 +79,23 @@ function recordVerdict(opts) {
   return opts.accepted === "yes" && group ? withLock(repo, () => decide(repo, opts), `group-${group}.lock`) : decide(repo, opts);
 }
 
+const FLAGS = [["used", "used"], ["not-seen", "not_seen"], ["accept-findings", "accepted_findings"]];
+
+// What the coordinator used of the result, and what nobody saw.
+function useOf(opts) {
+  return Object.fromEntries(FLAGS.filter(([flag]) => opts[flag] !== undefined).map(([flag, field]) => {
+    if (typeof opts[flag] !== "string" || !opts[flag].trim()) fail("invalid_arguments", `--${flag} needs a value.`, { flag: `--${flag}` });
+    const given = opts[flag].trim();
+    return [field, field === "accepted_findings" ? given.split(",").map((id) => id.trim()).filter(Boolean) : given];
+  }));
+}
+
+export const useFlags = (use, said) => [...FLAGS.map(([flag, field]) => [flag, use[field]]), ["user-said", said]].filter(([, value]) => value).map(([flag, value]) => ` --${flag} ${quote(String(value))}`).join("");
+
+const boundReviews = (run, diff) => ({ ...run, reviews: (run.reviews || []).filter((item) => boundTo(item, run, diff)) });
+// The review the contract asks for was done on this diff.
+const reviewed = (run, diff) => !["review_required"].includes(pending({ ...run, user_said: undefined }, diff, "verdict")?.body.error);
+
 function decide(repo, opts) {
   const initialRun = readRun(repo, opts.run);
   const blocked = blockedRun(initialRun);
@@ -88,14 +106,19 @@ function decide(repo, opts) {
     return { code: 8, body: { error: "diff_changed_since_collect", expected: run.diff_hash, actual: diff.diff_hash, next_action: step.verify(run.id) } };
   }
   const accepted = opts.accepted === "yes";
+  const said = userSaid(opts);
+  const use = useOf(opts);
   let ackHash;
   if (accepted) {
-    const problem = pending({ ...run, review_notes: opts.notes }, diff, "verdict");
+    const problem = pending({ ...run, review_notes: opts.notes, user_said: said, accepted_findings: use.accepted_findings }, diff, "verdict");
     if (problem) return problem;
+    if (run.proof && (!use.used || !use.not_seen)) {
+      return stopRun("use_required", next(`finish --run ${run.id} --accepted yes${useFlags({ used: "<what you ran and saw>", not_seen: "<what you did not check>", ...use }, said)}`, "Use what the change produces: open the page, call the route, run the command. --used says what you ran and saw, or why there is nothing to run. --not-seen says what you did not check, or none."), run);
+    }
     const taken = groupProblem(repo, run);
     if (taken) return taken;
     const guard = guardStatus(run);
-    const ack = ackRequired(run, guard, opts.ack, opts.notes);
+    const ack = ackRequired(run, guard, opts.ack, opts.notes, useFlags(use, said));
     if (ack) return ack;
     ackHash = guard.ack_hash;
   }
@@ -111,6 +134,7 @@ function decide(repo, opts) {
       base_sha: run.base_sha,
       diff_hash: diff.diff_hash,
       notes: opts.notes || "",
+      ...(accepted ? { ...use, ...(said ? { user_said: said, ...(run.proof && !reviewed(run, diff) ? { review_waived: true } : {}) } : {}), ...(run.proof ? findingsLeft(boundReviews(run, diff)) : {}) } : {}),
       ...(ackHash ? { ack_hash: ackHash } : {}),
       at: new Date().toISOString(),
     },
