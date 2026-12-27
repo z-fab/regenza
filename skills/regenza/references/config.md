@@ -1,6 +1,6 @@
 # Config
 
-Regente works without a config, but then each `plan`, `review` and `ask` must name an executor.
+Regenza works without a config, but then each `plan`, `review` and `ask` must name an executor.
 
 ## doctor
 
@@ -10,7 +10,7 @@ Regente works without a config, but then each `plan`, `review` and `ask` must na
 
 Each model has a `family`, taken from the vendor in its id. `presumed: true` means the vendor could not be recognized.
 
-Antigravity, and Claude when it runs through its CLI, approve tools on their own, so they only run after a real sandbox test. The test calls the model once, so it uses some quota. It is valid for seven days and for that CLI version. Regente runs it when needed; `doctor --canary [executor]` runs it on request.
+Antigravity, and Claude when it runs through its CLI, approve tools on their own, so they only run after a real sandbox test. The test calls the model once, so it uses some quota. It is valid for seven days and for that CLI version. Regenza runs it when needed; `doctor --canary [executor]` runs it on request.
 
 ## init
 
@@ -24,7 +24,7 @@ Leave out a flag to leave that value as it is. `--repo-local` writes to the repo
 
 ## Files
 
-The global file is `~/.config/regente/config.json`, or `$XDG_CONFIG_HOME/regente/config.json`:
+The global file is `~/.config/regenza/config.json`, or `$XDG_CONFIG_HOME/regenza/config.json`:
 
 ```json
 {"harnesses":["claude","codex"],"never":["cursor:claude-*"],"defaults":{"implement":"codex:<model>","review":"claude:<model>","ask":["codex:<model>","claude:<model>"]}}
@@ -38,7 +38,7 @@ Everything is optional.
 
 `harnesses` and `never` apply to `plan`, `review` and `ask`. A forbidden choice stops with `executor_forbidden`.
 
-A `.regente.json` at the root of the repository can only restrict: `harnesses` is the intersection of both files and `never` is the union. Its `defaults` win over the global ones when the rules allow them. A default that the rules forbid is ignored, with a `default_ignored` warning.
+A `.regenza.json` at the root of the repository can only restrict: `harnesses` is the intersection of both files and `never` is the union. Its `defaults` win over the global ones when the rules allow them. A default that the rules forbid is ignored, with a `default_ignored` warning.
 
 Without a global file, the defaults of the repository still apply, but then the repository alone chooses which provider gets the code: `plan`, `review` and `ask` warn with `provider_from_repo`, and `doctor` suggests `init`.
 

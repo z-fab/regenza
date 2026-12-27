@@ -1,17 +1,17 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg">
-    <img src="assets/mark-light.svg" alt="Regente: an orrery, one large sphere holding four smaller ones on its arms" width="140">
+    <img src="assets/mark-light.svg" alt="Regenza: an orrery, one large sphere holding four smaller ones on its arms" width="140">
   </picture>
 </p>
 
-# Regente
+# Regenza
 
-[![CI](https://github.com/z-fab/regente/actions/workflows/ci.yml/badge.svg)](https://github.com/z-fab/regente/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-7E66BE)](LICENSE) ![Node.js 22+](https://img.shields.io/badge/node-22%2B-7E66BE)
+[![CI](https://github.com/z-fab/regenza/actions/workflows/ci.yml/badge.svg)](https://github.com/z-fab/regenza/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-7E66BE)](LICENSE) ![Node.js 22+](https://img.shields.io/badge/node-22%2B-7E66BE)
 
 **Your coding agent conducts. Other agents play. You approve the plan. Only verified work reaches your checkout, uncommitted, for you to review.**
 
-Regente ("conductor" in Portuguese) is a plugin that lets the agent you already use delegate work to Claude Code, Codex, Cursor or Antigravity. Each task runs in its own git worktree, has to pass the checks you agreed on, and lands in your checkout as an uncommitted patch.
+Regenza (from *reger*, Portuguese for conducting) is a plugin that lets the agent you already use delegate work to Claude Code, Codex, Cursor or Antigravity. Each task runs in its own git worktree, has to pass the checks you agreed on, and lands in your checkout as an uncommitted patch.
 
 You only talk to your agent, in your language:
 
@@ -25,10 +25,10 @@ You only talk to your agent, in your language:
 
 ## Why use it
 
-- **"Done" means the checks passed.** Regente runs the agreed commands itself. An executor that only says it finished does not count.
-- **Your checkout stays yours.** Agents work in separate worktrees. Regente never commits, merges, pushes or deploys.
+- **"Done" means the checks passed.** Regenza runs the agreed commands itself. An executor that only says it finished does not count.
+- **Your checkout stays yours.** Agents work in separate worktrees. Regenza never commits, merges, pushes or deploys.
 - **A second pair of eyes.** Another model can review the diff, and has to when the change is risky.
-- **You choose who does what.** Regente never picks a model or provider on its own.
+- **You choose who does what.** Regenza never picks a model or provider on its own.
 - **Closing the session does not lose the work.** Runs continue in the background, and a retry starts from what failed.
 
 ## Requirements
@@ -44,22 +44,22 @@ One harness is enough: reviews and questions can use another model of the same C
 Claude Code:
 
 ```bash
-claude plugin marketplace add z-fab/regente
-claude plugin install regente@regente --scope user
+claude plugin marketplace add z-fab/regenza
+claude plugin install regenza@regenza --scope user
 ```
 
 Codex:
 
 ```bash
-codex plugin marketplace add z-fab/regente
-codex plugin add regente@regente
+codex plugin marketplace add z-fab/regenza
+codex plugin add regenza@regenza
 ```
 
-Cursor: run `agent plugin marketplace add https://github.com/z-fab/regente`, then install it from the plugins screen.
+Cursor: run `agent plugin marketplace add https://github.com/z-fab/regenza`, then install it from the plugins screen.
 
 Antigravity: clone the repository and run `agy plugin install <clone-folder>`.
 
-The first time, the agent asks which harnesses you want to use, what must never be called and your defaults, and saves the answers in `~/.config/regente/config.json`.
+The first time, the agent asks which harnesses you want to use, what must never be called and your defaults, and saves the answers in `~/.config/regenza/config.json`.
 
 ## How it works
 
@@ -78,10 +78,10 @@ flowchart LR
 1. **Plan.** A contract sets the goal, the executor, the paths it may change and the commands that must pass. Nothing is chosen for you: the executor comes from the contract or your config. You approve this exact plan.
 2. **Run.** The executor works in its own worktree, in a process that keeps going if your session ends. A retry sends it what failed.
 3. **Verify.** The approved commands run in a sandbox with no network and restricted writes. If the sandbox is not available, nothing passes.
-4. **Review.** Another model reviews the diff. This is mandatory for risky changes, and Regente records how independent the reviewer was.
-5. **Accept and deliver.** Regente tests the accepted patch on your current HEAD and then applies it to your checkout, with no commit and no staging. It never merges, pushes or deploys.
+4. **Review.** Another model reviews the diff. This is mandatory for risky changes, and Regenza records how independent the reviewer was.
+5. **Accept and deliver.** Regenza tests the accepted patch on your current HEAD and then applies it to your checkout, with no commit and no staging. It never merges, pushes or deploys.
 
-If something changes in your main checkout inside the task's scope, Regente blocks verification, review, acceptance and delivery. Other changes only need an acknowledgement.
+If something changes in your main checkout inside the task's scope, Regenza blocks verification, review, acceptance and delivery. Other changes only need an acknowledgement.
 
 ## What you can do
 
@@ -92,15 +92,15 @@ If something changes in your main checkout inside the task's scope, Regente bloc
 | Parallel tasks | Independent tasks run at the same time. You are warned if two touch the same paths. |
 | A review of a delegated change | Another model reads the diff and reports findings, which your agent checks in the code. |
 | A second opinion | One model or a panel of up to three answers a question without editing code. It can also look at screenshots. |
-| Tests the executor does not write | You or your agent write them first, visible or hidden. How well hidden tests stay hidden depends on each executor's sandbox: see the [limits](skills/regente/references/contract.md#limits). |
+| Tests the executor does not write | You or your agent write them first, visible or hidden. How well hidden tests stay hidden depends on each executor's sandbox: see the [limits](skills/regenza/references/contract.md#limits). |
 | Best-of-n | Two or three models do the same task and you pick one. It costs two to three times the usage. |
 
 ## An example
 
-Your agent runs these commands for you. `regente` stands for `node <plugin>/scripts/dispatch.mjs`.
+Your agent runs these commands for you. `regenza` stands for `node <plugin>/scripts/dispatch.mjs`.
 
 ```bash
-regente plan --repo . --task - <<'JSON'
+regenza plan --repo . --task - <<'JSON'
 {"id": "fix-pagination",
  "brief": "The last page repeats the first item. Fix it and add a test.",
  "executor": "codex",
@@ -109,15 +109,15 @@ regente plan --repo . --task - <<'JSON'
 JSON
 
 # You approve the plan. The run works in its own worktree and is verified at the end.
-regente run --repo . --approved <plan_id>
-regente wait --repo . --run fix-pagination
+regenza run --repo . --approved <plan_id>
+regenza wait --repo . --run fix-pagination
 
 # Another model reads the diff. Your agent reads it too, and accepts or rejects it.
-regente review --repo . --run fix-pagination --executor cursor --model <model>
-regente finish --repo . --run fix-pagination --accepted yes --notes "Read the diff; the new test covers the last page."
+regenza review --repo . --run fix-pagination --executor cursor --model <model>
+regenza finish --repo . --run fix-pagination --accepted yes --notes "Read the diff; the new test covers the last page."
 
 # Your agent delivers it. The patch lands in your checkout, not committed, for you to review.
-regente deliver --repo . --run fix-pagination --yes
+regenza deliver --repo . --run fix-pagination --yes
 ```
 
 ## Harnesses
@@ -126,11 +126,11 @@ regente deliver --repo . --run fix-pagination --yes
 | --- | --- | --- | --- | --- |
 | Can coordinate | Yes | Yes | Yes | Yes |
 | Can execute, review and answer | Yes | Yes | Yes | Yes |
-| Sandbox while it writes | Its own, tested by Regente first | Its own | Its own | Its own, tested by Regente first |
+| Sandbox while it writes | Its own, tested by Regenza first | Its own | Its own | Its own, tested by Regenza first |
 | Resumes its session on a retry | Yes | Yes | Yes | Yes |
 | Models that `doctor` lists | Aliases (`opus`, `sonnet`, ...) | From the account catalog on disk | From the CLI | From the CLI |
 
-When Claude Code coordinates and also executes, Regente hands the task to a subagent instead of starting another process.
+When Claude Code coordinates and also executes, Regenza hands the task to a subagent instead of starting another process.
 
 ## What it does not protect against
 
@@ -142,15 +142,15 @@ The full list is in [SECURITY.md](SECURITY.md).
 
 ## Where things are kept
 
-State and logs are in `~/.local/share/regente/state`, and worktrees in `~/.local/share/regente/worktrees`. If only the older `~/.claude/orchestrator-state` exists, Regente keeps using it for state.
+State and logs are in `~/.local/share/regenza/state`, and worktrees in `~/.local/share/regenza/worktrees`. Regenza was called Regente until 2.0: state in `~/.local/share/regente/state` or in the older `~/.claude/orchestrator-state` is still used when the new directory does not exist, and older runs can be read, delivered and cleaned.
 
 ## Documentation
 
-The agent reads the [skill](skills/regente/SKILL.md). Details are in the references: [contract](skills/regente/references/contract.md), [review and ask](skills/regente/references/review.md), [config](skills/regente/references/config.md), [best-of-n](skills/regente/references/best-of-n.md), [property testing](skills/regente/references/property-testing.md) and [error codes](skills/regente/references/errors.md).
+The agent reads the [skill](skills/regenza/SKILL.md). Details are in the references: [contract](skills/regenza/references/contract.md), [review and ask](skills/regenza/references/review.md), [config](skills/regenza/references/config.md), [best-of-n](skills/regenza/references/best-of-n.md), [property testing](skills/regenza/references/property-testing.md) and [error codes](skills/regenza/references/errors.md).
 
 ## Development
 
-Run `npm test`. There is nothing to install: Regente has no dependencies. The tests use fake CLIs and temporary repositories, and run on Linux and macOS in CI.
+Run `npm test`. There is nothing to install: Regenza has no dependencies. The tests use fake CLIs and temporary repositories, and run on Linux and macOS in CI.
 
 ## License
 

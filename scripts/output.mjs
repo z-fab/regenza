@@ -1,13 +1,13 @@
 // CLI output contract. Every error carries `error` (stable code) and `message` (text for people), and
 // `next_action`, when present, is { command, why } or a list of them. Decide on the code, never on the
-// text. The codes, and what to do for each one, are in skills/regente/references/errors.md.
+// text. The codes, and what to do for each one, are in skills/regenza/references/errors.md.
 export const MESSAGES = {
   // Usage and contract
   unknown_command: "Unknown command. Run help to see the list.",
   invalid_arguments: "An argument is missing, invalid or incompatible with the others.",
   invalid_contract: "The task contract has an invalid field.",
   unknown_field: "The contract has an unknown or removed field.",
-  invalid_config: "The Regente config is invalid.",
+  invalid_config: "The Regenza config is invalid.",
   invalid_executor: "Invalid executor.",
   invalid_model: "Invalid model.",
   invalid_effort: "Invalid effort.",
@@ -45,7 +45,7 @@ export const MESSAGES = {
   run_not_running: "The run is not in progress.",
   run_not_supervised: "The run has no supervisor to wait for.",
   run_changed_since_snapshot: "Another command wrote the run at the same time. Read the state again and retry.",
-  repo_locked: "Another Regente operation is in progress. Try again.",
+  repo_locked: "Another Regenza operation is in progress. Try again.",
   supervisor_failed: "Could not start the supervisor.",
   wait_timeout: "The wait timed out and the run continues.",
   cancel_failed: "The supervisor did not stop.",
@@ -100,7 +100,7 @@ export const MESSAGES = {
   diff_changed_before_review: "The diff changed after the review was prepared.",
   visual_cap: "This run reached its limit of visual reviews. Show the images to the user.",
   // Ask
-  claude_uses_agent_tool: "Inside Claude Code, Claude runs through the Agent tool (subagent regente:review).",
+  claude_uses_agent_tool: "Inside Claude Code, Claude runs through the Agent tool (subagent regenza:review).",
   denied_actions: "agy in plan mode stops at the first denied action (a terminal command). Retry asking for file reads only.",
   empty_answer: "The executor finished without an answer. Check the logs, then retry or switch models.",
   panel_failed: "At least one panel consultation failed. Check the error of each answer.",
@@ -128,10 +128,10 @@ export const MESSAGES = {
   not_a_repository: "The path is not a git repository.",
   git_failed: "A git command failed.",
   command_failed: "The command failed.",
-  internal_error: "Unexpected Regente error.",
+  internal_error: "Unexpected Regenza error.",
 };
 
-export class RegenteError extends Error {
+export class RegenzaError extends Error {
   constructor(code, message, { exit = 2, ...body } = {}) {
     super(message || MESSAGES[code]);
     this.code = code;
@@ -141,11 +141,11 @@ export class RegenteError extends Error {
 }
 
 export function fail(code, message, body) {
-  throw new RegenteError(code, message, body);
+  throw new RegenzaError(code, message, body);
 }
 
 export function errorResult(error) {
-  if (error instanceof RegenteError) return { code: error.exit, body: { error: error.code, message: error.message, ...error.body } };
+  if (error instanceof RegenzaError) return { code: error.exit, body: { error: error.code, message: error.message, ...error.body } };
   return { code: 2, body: { error: "internal_error", message: error?.message || String(error || "") || MESSAGES.internal_error } };
 }
 
@@ -167,7 +167,7 @@ export function commandsFor(repo) {
 
 export function next(command, why) {
   const [verb, ...rest] = command.split(" ");
-  return { command: ["regente", verb, ...(target ? ["--repo", quote(target)] : []), ...rest].join(" "), why };
+  return { command: ["regenza", verb, ...(target ? ["--repo", quote(target)] : []), ...rest].join(" "), why };
 }
 
 // Next steps of a run, used by more than one command.

@@ -27,7 +27,7 @@ function answerFrom(executor, stdout, lastFile) {
   }
 }
 
-// `dest` is a new directory made by Regente: a copy never lands on something that was already there.
+// `dest` is a new directory made by Regenza: a copy never lands on something that was already there.
 export function copyAttachments(list, dest) {
   // --attach may be repeated (one per file) or separated by commas.
   const files = [].concat(list || []).flatMap((item) => String(item).split(",")).map((item) => item.trim()).filter(Boolean);

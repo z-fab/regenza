@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.0 — 2026-12-26
+
+### Changed
+- **Regente is now called Regenza.** The plugin, the skill (`regenza`), the subagents (`regenza:build`, `regenza:review`) and the repository have the new name. Install `regenza` and remove `regente`.
+- The configuration files are `.regenza.json` and `~/.config/regenza/config.json`, and `REGENTE_CONFIG_HOME` is `REGENZA_CONFIG_HOME`. **The older names are not read:** rename your files, or the restrictions in them stop working.
+- New runs use `regenza/*` branches and `~/.local/share/regenza`. The runs made before stay where they are and can still be read, delivered and cleaned.
+- Works with Decizo 4.0.0, the new name of kondo: the suggested commands are `decizo`, and the folder is `.decizo/`.
+
 ## 1.2.1 — 2026-12-26
 
 ### Changed

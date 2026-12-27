@@ -9,7 +9,7 @@ import { finish } from "./finish.mjs";
 import { repoTop } from "./git.mjs";
 import { cancel } from "./group.mjs";
 import { settle, summarize } from "./jobs.mjs";
-import { suggestKondo } from "./kondo.mjs";
+import { suggestDecizo } from "./decizo.mjs";
 import { commandsFor, complete, errorResult, fail } from "./output.mjs";
 import { amend, plan } from "./plan.mjs";
 import { stopActive } from "./process.mjs";
@@ -94,18 +94,18 @@ async function main() {
     else if (cmd === "finish") {
       result = finish(opts);
       if (opts.accepted === "yes" && result.code === 0) {
-        await suggestKondo(readRun(repoTop(opts.repo || process.cwd()), opts.run), result, runsFor, true);
+        await suggestDecizo(readRun(repoTop(opts.repo || process.cwd()), opts.run), result, runsFor, true);
       }
     }
     else if (cmd === "deliver") {
       result = deliver(opts);
       if (result.body.applied === true) {
-        await suggestKondo(readRun(repoTop(opts.repo || process.cwd()), opts.run), result, runsFor, true, true);
+        await suggestDecizo(readRun(repoTop(opts.repo || process.cwd()), opts.run), result, runsFor, true, true);
       }
     }
     else if (cmd === "plan") {
       result = plan(opts);
-      await suggestKondo(result.body.plan, result, runsFor);
+      await suggestDecizo(result.body.plan, result, runsFor);
     }
     else if (cmd === "run") result = await launch(opts);
     else if (cmd === "wait") result = await waitRun(opts);

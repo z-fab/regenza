@@ -7,9 +7,11 @@ import { repoTop } from "./git.mjs";
 import { fail, step } from "./output.mjs";
 
 export function stateRoot() {
-  const legacy = path.join(os.homedir(), ".claude", "orchestrator-state");
-  const home = path.join(os.homedir(), ".local", "share", "regente", "state");
-  return path.resolve(process.env.ORCHESTRATOR_STATE_DIR || (fs.existsSync(legacy) && !fs.existsSync(home) ? legacy : home));
+  if (process.env.ORCHESTRATOR_STATE_DIR) return path.resolve(process.env.ORCHESTRATOR_STATE_DIR);
+  const share = path.join(os.homedir(), ".local", "share");
+  // The runs of an older version stay where they are: the first directory that exists holds the state.
+  const places = [path.join(share, "regenza", "state"), path.join(share, "regente", "state"), path.join(os.homedir(), ".claude", "orchestrator-state")];
+  return places.find((dir) => fs.existsSync(dir)) ?? places[0];
 }
 
 export const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -28,15 +30,23 @@ export function repoKey(repo) {
 
 // Worktrees outside ~/.claude: Claude Code treats that directory as protected configuration and denies
 // edits in it when nobody can approve them (claude -p as executor).
-function worktreesRoot() {
-  return process.env.ORCHESTRATOR_WORKTREES_DIR
-    ? path.resolve(process.env.ORCHESTRATOR_WORKTREES_DIR)
-    : path.join(os.homedir(), ".local", "share", "regente", "worktrees");
+// Regenza was called Regente until 2.0: its older worktrees and branches keep that name.
+function worktreesRoots() {
+  if (process.env.ORCHESTRATOR_WORKTREES_DIR) return [path.resolve(process.env.ORCHESTRATOR_WORKTREES_DIR)];
+  return ["regenza", "regente"].map((name) => path.join(os.homedir(), ".local", "share", name, "worktrees"));
 }
+
+// Branches made by the tool, with the older name included: none of them is the user's own work.
+export const RUN_BRANCHES = ["regenza/*", "regente/*"];
 
 // Directory of a repository's run worktrees (the name carries the path hash, like the state).
 export function runWorktreesDir(top) {
-  return path.join(worktreesRoot(), path.basename(repoKey(top).dir));
+  return allWorktreesDirs(top)[0];
+}
+
+// The same directory and the one of the older name.
+export function allWorktreesDirs(top) {
+  return worktreesRoots().map((root) => path.join(root, path.basename(repoKey(top).dir)));
 }
 
 // Directory for this user only. An existing one goes through lstat: a link planted there is refused.

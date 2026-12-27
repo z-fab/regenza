@@ -71,7 +71,7 @@ test("the model the CLI gets and the effort it ignores", () => {
 });
 
 test("CLI catalogs without a word filter and with the family of each model", t => {
-  const dir = mkdtempSync(join(tmpdir(), "regente-models-"));
+  const dir = mkdtempSync(join(tmpdir(), "regenza-models-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, "fake");
   writeFileSync(bin, `#!/bin/sh
@@ -95,7 +95,7 @@ MODELS
 });
 
 test("Codex reads the account catalog and, without it, does not invent models", t => {
-  const home = mkdtempSync(join(tmpdir(), "regente-codex-"));
+  const home = mkdtempSync(join(tmpdir(), "regenza-codex-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   assert.deepEqual(codexModels({ CODEX_HOME: home }), { ids: [], source: "unavailable" });
   mkdirSync(home, { recursive: true });

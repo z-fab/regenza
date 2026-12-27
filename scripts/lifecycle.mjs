@@ -53,7 +53,7 @@ export function agentCall(type, model, file) {
 }
 
 export function handoffNext(run) {
-  return step.verify(run.id, `${agentCall("regente:build", run.model, run.handoff_file)} When the subagent finishes, run this command.`);
+  return step.verify(run.id, `${agentCall("regenza:build", run.model, run.handoff_file)} When the subagent finishes, run this command.`);
 }
 
 export function runningState(run) {

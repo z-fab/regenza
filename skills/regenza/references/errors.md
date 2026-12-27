@@ -3,13 +3,13 @@
 Every command prints one JSON object to stdout.
 
 ```json
-{"ok": false, "error": "ack_required", "message": "The main checkout changed outside the scope...", "next_action": {"command": "regente finish --repo /repo --run fix --accepted yes --ack 3f...", "why": "Accepts the diff and acknowledges the changes..."}}
+{"ok": false, "error": "ack_required", "message": "The main checkout changed outside the scope...", "next_action": {"command": "regenza finish --repo /repo --run fix --accepted yes --ack 3f...", "why": "Accepts the diff and acknowledges the changes..."}}
 ```
 
 - `ok` is `true` only with exit code 0.
 - `error` appears only on failure. It is a stable `snake_case` code from the lists below. Decide by it, never by the text.
 - `message` is for people and can change between versions. Some successes also have one.
-- `next_action`, when present, is `{command, why}` or a list of alternatives. `regente` is `node <root>/scripts/dispatch.mjs`, and the `--repo` of your call is already included. Replace anything between `<>`. Read the `why` first: it says when the step needs the user's ok or another action, such as calling a subagent.
+- `next_action`, when present, is `{command, why}` or a list of alternatives. `regenza` is `node <root>/scripts/dispatch.mjs`, and the `--repo` of your call is already included. Replace anything between `<>`. Read the `why` first: it says when the step needs the user's ok or another action, such as calling a subagent.
 - `detail` has the raw output of a tool (git, setup). Other fields point to what failed: `field` (contract or config), `flag`, `files`, `paths`, `options`, `resets_at`.
 - `warnings` is a list of `{code, message, ...}` and does not change the result.
 - Failed items inside `answers` (panel), `runs` and `ranking` (best-of-n) and `failed` (`cleanup --merged`) have their own `error` and `message`.
@@ -184,7 +184,7 @@ They come in `warnings` and do not change the result.
 - `delivery_incomplete`: `status` found a delivery that died halfway. See the error with the same code.
 - `candidates_cost`: best-of-n uses the quota of one run per candidate. Say so when you ask for the user's ok.
 - `default_ignored`: a default in the config could not be used.
-- `provider_from_repo`: the executor came from the repository's `.regente.json` and there is no global config. Confirm the provider with the user, or run `init`.
+- `provider_from_repo`: the executor came from the repository's `.regenza.json` and there is no global config. Confirm the provider with the user, or run `init`.
 - `effort_assumed`: without `effort`, the model runs at `medium`, as `choice.effective_model` shows.
 - `effort_ignored`: the `effort` has no effect on this model.
 - `review_independence`: the reviewer is not from another known family.

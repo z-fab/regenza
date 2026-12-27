@@ -98,13 +98,13 @@ export function cliModel({ executor, model, effort }) {
   return model;
 }
 
-// The effort the plan asks for is not always the one that runs: say when it is ignored or chosen by Regente.
+// The effort the plan asks for is not always the one that runs: say when it is ignored or chosen by Regenza.
 export function effortWarnings(spec) {
   if (!["cursor", "antigravity"].includes(spec.executor)) return [];
   const id = cliModel(spec);
   const changed = Boolean(id) && id !== spec.model;
   if (spec.effort && !changed) {
-    return [{ code: "effort_ignored", executor: spec.executor, model: spec.model, message: `effort ${spec.effort} has no effect on ${spec.executor}:${spec.model || "CLI default"}: ${suffix.test(spec.model || "") ? "the model id already carries the effort" : "Regente cannot pass the effort of this model"}.` }];
+    return [{ code: "effort_ignored", executor: spec.executor, model: spec.model, message: `effort ${spec.effort} has no effect on ${spec.executor}:${spec.model || "CLI default"}: ${suffix.test(spec.model || "") ? "the model id already carries the effort" : "Regenza cannot pass the effort of this model"}.` }];
   }
   return changed && !spec.effort ? [{ code: "effort_assumed", executor: spec.executor, model: spec.model, message: `Without effort, ${spec.executor}:${spec.model} runs as ${id}. Give effort to choose another level.` }] : [];
 }

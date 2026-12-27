@@ -12,7 +12,7 @@ import { waitGroup } from "./group.mjs";
 import { dirtySplit, guardFailed, guardStatus, mainChangesNote, snapshot, snapshotDiff } from "./guard.mjs";
 import { assertFlag } from "./input.mjs";
 import { finishJob, settle } from "./jobs.mjs";
-import { suggestKondo } from "./kondo.mjs";
+import { suggestDecizo } from "./decizo.mjs";
 import { agentConfigChanges, agentConfigOnDisk, blockedRun, budget, handoffNext, interruptedRun, nextAction, retryNext, retrySteps, runningState, stopRun, unusableRun } from "./lifecycle.mjs";
 import { blockingPool, detectAuth, detectLimit, markLimited, modelFailure } from "./limits.mjs";
 import { complete, errorResult, fail, next, step } from "./output.mjs";
@@ -59,7 +59,7 @@ function checkPrepare(top, task) {
     }
   }
   const worktree = path.join(runWorktreesDir(top), task.id);
-  if (fs.existsSync(worktree) || gitOk(top, ["show-ref", "--verify", "--quiet", `refs/heads/regente/${task.id}`])) {
+  if (fs.existsSync(worktree) || gitOk(top, ["show-ref", "--verify", "--quiet", `refs/heads/regenza/${task.id}`])) {
     fail("id_in_use", `A run or branch already exists for ${task.id}.`);
   }
   const links = (task.setup?.link || []).map((rel) => ({ rel, source: assertLinkFile(top, rel) }));
@@ -96,7 +96,7 @@ function prepare(opts) {
     try {
       ensureDir(path.dirname(worktree));
       phase("prepare", { worktree });
-      runGit(top, ["worktree", "add", "-b", `regente/${task.id}`, worktree, base]);
+      runGit(top, ["worktree", "add", "-b", `regenza/${task.id}`, worktree, base]);
       created = true;
       // Read before any setup or executor, while the worktree is still trusted.
       gitDir = runGit(worktree, ["rev-parse", "--absolute-git-dir"]).trim();
@@ -121,7 +121,7 @@ function prepare(opts) {
       agentFiles = agentConfigOnDisk(worktree);
       warnings = [...submoduleWarnings(worktree), ...measured.warnings];
     } catch (error) {
-      if (created) removeCreatedWorktree(top, worktree, `regente/${task.id}`);
+      if (created) removeCreatedWorktree(top, worktree, `regenza/${task.id}`);
       throw error;
     }
     const run = writeRun(top, {
@@ -136,7 +136,7 @@ function prepare(opts) {
       model,
       effort,
       base_sha: base,
-      branch: `regente/${task.id}`,
+      branch: `regenza/${task.id}`,
       worktree,
       git_dir: gitDir,
       brief: task.brief,
@@ -172,11 +172,11 @@ function prepare(opts) {
   }), "id-" + hash(task.id));
 }
 
-// A Claude run inside Claude Code: Claude does not run as a Regente process. The attempt is counted, the
+// A Claude run inside Claude Code: Claude does not run as a Regenza process. The attempt is counted, the
 // subagent prompt is stored in a file and the run stays in `handoff` until verify.
 function handoffPrompt(run, file) {
   return [
-    `# Tarefa ${run.id} (Regente)`,
+    `# Tarefa ${run.id} (Regenza)`,
     "",
     `Work only in the worktree ${run.worktree} (paths relative to it). Do not edit the main checkout at ${run.repo}.`,
     `Model: ${run.model || "default"}${run.effort ? ` (effort ${run.effort})` : ""}.`,
@@ -205,7 +205,7 @@ function handoff(opts) {
     const started = writeRun(repo, { ...run, native: true, status: "handoff", termination: null, handoff_file: file,
       writes_used: run.writes_used + 1, effective_model: null, collected_hash: null, verification: null, verdict: null, feedback: feedbackOf(run), ...TAKE_FEEDBACK });
     return { code: 0, body: { run: started, attempts_used: quota.attempts_used + 1,
-      handoff: { executor: "claude", model: run.model, effort: run.effort, via: "agent_tool", subagent_type: "regente:build", prompt_file: file }, next_action: handoffNext(started) } };
+      handoff: { executor: "claude", model: run.model, effort: run.effort, via: "agent_tool", subagent_type: "regenza:build", prompt_file: file }, next_action: handoffNext(started) } };
   });
 }
 
@@ -449,7 +449,7 @@ export async function launch(opts) {
   if (task.executor === "claude" && insideClaudeCode() && (!again || task.plan_id)) {
     const result = await execute(again ? { repo, run: id } : { repo, approved: opts.approved });
     if (!result.code) dropJob(repo, id);
-    await suggestKondo(result.body.run, result, runsFor);
+    await suggestDecizo(result.body.run, result, runsFor);
     return result;
   }
   if (again) {
@@ -467,7 +467,7 @@ export async function launch(opts) {
   if (started) return started;
   if (opts.wait === true) return waitRun({ repo, run: id });
   const result = { code: 0, body: { run: id, status: "running", next_action: step.wait(id) } };
-  await suggestKondo(task, result, runsFor);
+  await suggestDecizo(task, result, runsFor);
   return result;
 }
 
@@ -481,7 +481,7 @@ export async function supervise(opts) {
   let result;
   try {
     result = await execute(job.approved ? { repo, approved: job.approved } : { repo, run: id });
-    await suggestKondo(result.body.run, result, runsFor);
+    await suggestDecizo(result.body.run, result, runsFor);
   } catch (error) {
     result = errorResult(error);
     if (fs.existsSync(runPath(repo, id))) updateRun(repo, id, (current) => (current.status === "running" ? interruptedRun(current) : null));
@@ -508,6 +508,6 @@ async function launchGroup(repo, plan, opts) {
   if (opts.wait === true) return waitGroup(repo, { group });
   const failed = runs.every((item) => item.error);
   const result = { code: failed ? 2 : 0, body: { group, status: failed ? "failed" : "running", runs, ...(failed ? { error: "group_not_started" } : { next_action: step.waitGroup(group) }) } };
-  await suggestKondo(plan, result, runsFor);
+  await suggestDecizo(plan, result, runsFor);
   return result;
 }

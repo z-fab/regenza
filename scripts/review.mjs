@@ -228,13 +228,13 @@ async function reviewRun(opts) {
     const images = copyAttachments(opts.attach, box);
     const brief = run.brief || "";
     const supplemental = (diff.truncated || diff.binary) && !agentTool;
-    const patch = path.join(box, "regente-diff.txt");
+    const patch = path.join(box, "regenza-diff.txt");
     if (supplemental) {
       // A receipt specific to this reading, without exposing the value in the prompt or the footer.
       diff.receipt = crypto.createHash("sha256").update(crypto.randomBytes(16)).update(diff.digest).digest("hex");
       const text = diff.data.toString("utf8");
       const step = Math.floor(text.length / 3);
-      const marker = i => "\n[REGENTE " + (i + 1) + "] " + diff.receipt.slice(i * 32, i * 32 + 32) + "\n";
+      const marker = i => "\n[REGENZA " + (i + 1) + "] " + diff.receipt.slice(i * 32, i * 32 + 32) + "\n";
       fs.writeFileSync(patch, text.slice(0, step) + marker(0) + text.slice(step, 2 * step) + marker(1) + text.slice(2 * step));
     } else if (agentTool) {
       fs.writeFileSync(patch, diff.data);
@@ -261,7 +261,7 @@ async function reviewRun(opts) {
       previous ? "Use resolutions with one {id,status,reason} entry per previous finding. The statuses are resolved, partially_resolved, unresolved and not_applicable. In findings include only new problems." : "Use empty resolutions.",
       `Diff against ${previous?.tree || run.base_sha}:`,
       diff.text,
-      supplemental ? `Truncated or binary diff. Read the complete diff in ${patch} and examine the affected content. Two markers interrupt the text. Concatenate the halves of the SHA256 receipt from the [REGENTE 1] and [REGENTE 2] lines into supplemental_sha256. Declare coverage only if you could analyze the content, binaries included. If you cannot verify it, use null and record the limitation.` : "Use supplemental_sha256 null.",
+      supplemental ? `Truncated or binary diff. Read the complete diff in ${patch} and examine the affected content. Two markers interrupt the text. Concatenate the halves of the SHA256 receipt from the [REGENZA 1] and [REGENZA 2] lines into supplemental_sha256. Declare coverage only if you could analyze the content, binaries included. If you cannot verify it, use null and record the limitation.` : "Use supplemental_sha256 null.",
       "Changed paths: " + JSON.stringify(previous ? diff.changed : current.paths),
       "Declare diff_read (boolean), files_reviewed (list of the exact paths actually reviewed) and limitations (list of parts of the change you could not read, empty if none). This review is read-only: not running the code or the tests is expected and is not a limitation. Put what is worth trying in summary.",
       "",
@@ -273,9 +273,9 @@ async function reviewRun(opts) {
       const out = path.join(box, "review.json");
       fs.writeFileSync(promptFile, prompt, { mode: 0o600 });
       handedOff = true;
-      return { code: 0, body: { review: null, ...omittedWarning(omitted), handoff: { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regente:review", prompt_file: promptFile, record_file: out, diff_hash: before, independence: spec.independence },
+      return { code: 0, body: { review: null, ...omittedWarning(omitted), handoff: { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regenza:review", prompt_file: promptFile, record_file: out, diff_hash: before, independence: spec.independence },
         next_action: next(`review --run ${run.id} --record ${quote(out)}${spec.model ? ` --model ${spec.model}` : ""} --diff-hash ${before}`,
-          `${agentCall("regente:review", spec.model, promptFile)} Store the JSON it returns in ${out} and record it with this command.`) } };
+          `${agentCall("regenza:review", spec.model, promptFile)} Store the JSON it returns in ${out} and record it with this command.`) } };
     }
     outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental ? box : null, prompt, schema: REVIEW_SCHEMA, images }, {
       cwd: copy, logBase, timeoutSec: Number(opts["timeout-sec"]) || 1800,

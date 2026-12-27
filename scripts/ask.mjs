@@ -29,8 +29,8 @@ function claudeHandoff(spec, prompt) {
   const file = path.join(stateRoot(), "handoffs", `ask-${new Date().toISOString().replace(/[:.]/g, "-")}-${safeName(spec.model || "default")}-${crypto.randomBytes(2).toString("hex")}.md`);
   ensureDir(path.dirname(file));
   fs.writeFileSync(file, prompt, { mode: 0o600 });
-  return { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regente:review", prompt_file: file,
-    instructions: `${agentCall("regente:review", spec.model, file)} The subagent reads the code at the commit given in the prompt (git show, git ls-tree) and edits nothing; the answer is free text, not the review JSON.` };
+  return { executor: "claude", model: spec.model, effort: spec.effort, via: "agent_tool", subagent_type: "regenza:review", prompt_file: file,
+    instructions: `${agentCall("regenza:review", spec.model, file)} The subagent reads the code at the commit given in the prompt (git show, git ls-tree) and edits nothing; the answer is free text, not the review JSON.` };
 }
 
 function askContext(opts) {
@@ -156,7 +156,7 @@ async function ask(opts, { top, base } = askContext(opts), sharedQuestion, panel
   runGit(top, ["worktree", "add", "--detach", wt, base.resolved_sha]);
   try {
     // A new directory, with a name the commit cannot know: a link committed in its place would send the copy elsewhere.
-    const images = opts.attach ? copyAttachments(opts.attach, fs.mkdtempSync(path.join(wt, ".regente-attachments-"))) : [];
+    const images = opts.attach ? copyAttachments(opts.attach, fs.mkdtempSync(path.join(wt, ".regenza-attachments-"))) : [];
     const prompt = [
       `Answer the question below about this repository. ${readOnlyHint(spec.executor)}`,
       "Be direct: say what you recommend and why, the risks, and what would change your mind. If you disagree with the premise, say so. Answer in the language of the question.",

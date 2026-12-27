@@ -114,7 +114,7 @@ export function storeTests(repo, base, task, { exposed = [], attached = false, i
     if (exposed.some((item) => real === item || real.startsWith(item + path.sep) || (fs.statSync(item).isFile() && sha256(fs.readFileSync(item)) === sha256(data)))) {
       fail("hidden_test_exposed", `tests.hidden: ${source} also goes to the executor through context_files or setup.`, { field: "tests.hidden" });
     }
-    if (inside) warnings.push({ code: "hidden_test_in_checkout", source, message: `${source} is in the main checkout, which the executor can read. Regente already kept a copy: remove the file from there before the run.` });
+    if (inside) warnings.push({ code: "hidden_test_in_checkout", source, message: `${source} is in the main checkout, which the executor can read. Regenza already kept a copy: remove the file from there before the run.` });
     for (let parent = path.posix.dirname(target); parent !== "."; parent = path.posix.dirname(parent)) {
       if (tree.has(parent)) fail("invalid_contract", `tests.hidden: ${parent} is a link or file in the base; use the real path in target.`, { field: "tests.hidden" });
     }

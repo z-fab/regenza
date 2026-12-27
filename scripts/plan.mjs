@@ -61,10 +61,10 @@ function savePlan(repo, contract) {
   return id;
 }
 
-// Only for Claude through the CLI does Regente deny the executor access to the state.
+// Only for Claude through the CLI does Regenza deny the executor access to the state.
 function hiddenReadable(executors) {
   return [...new Set(executors)].filter((executor) => executor !== "claude" || insideClaudeCode()).map((executor) => ({ code: "hidden_tests_readable", executor,
-    message: `${executor === "claude" ? "The Claude Code subagent" : `The ${executor} CLI`} does not block reads of the Regente state, where the hidden tests are. The executor is not given the path, but may find them if it searches the disk. Delete the source files after plan.` }));
+    message: `${executor === "claude" ? "The Claude Code subagent" : `The ${executor} CLI`} does not block reads of the Regenza state, where the hidden tests are. The executor is not given the path, but may find them if it searches the disk. Delete the source files after plan.` }));
 }
 
 export function plan(opts) {

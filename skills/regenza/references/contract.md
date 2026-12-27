@@ -44,7 +44,7 @@ An unknown field is an error.
 `follows` continues a delivery that may still be uncommitted. Everything but `id` and `brief` comes from the delivered run; what you give replaces it. A new `executor` without `model` uses that CLI's default. The attempts start again from zero. It does not go with `candidates` or `allow_dirty_base`.
 
 - **Where it starts.** The worktree has HEAD plus what is now in the main checkout: the local changes inside `allowed_paths` and the files of the earlier deliveries. The user's own edits are included and listed in `follows.user_changes`: tell the user. Changes elsewhere stay out, in `dirty_outside_scope`. Sensitive files, submodules and nested repositories stay out, in `left_out_of_base`.
-- **No commit for the user.** That state is a commit only on the `regente/<id>` branch, which `cleanup` removes. The user's branch, HEAD and index do not change. Do not push `regente/*` branches: they may hold uncommitted work.
+- **No commit for the user.** That state is a commit only on the `regenza/<id>` branch, which `cleanup` removes. The user's branch, HEAD and index do not change. Do not push `regenza/*` branches: they may hold uncommitted work.
 - **When it needs the user's ok.** `follows.approval_needed` lists why. It is empty when nothing the user approved changes: scope, criteria, tests, executor, model, effort, risk, context, limits and `task_key`. `setup` is always there when the contract has a `setup.command`, and `agent_config` when the uncommitted work touches agent configuration: both would use, outside the sandbox, what an executor wrote and nobody approved yet.
 - **Tests.** Hidden tests come along, also those attached with `--with-tests-from`. One that is already in the checkout, at its place, becomes read-only instead of hidden.
 - **What is checked.** The diff, the review and the delivery have only the adjustment. The criteria run on the earlier delivery plus the adjustment.
@@ -75,7 +75,7 @@ An unknown field is an error.
 - `verify --with-tests-from <run>` never replaces a hidden test of the plan or of another run (`hidden_test_conflict`). Attaching the same run again replaces its own.
 - Keep the `source` outside the checkout and delete it after `plan`.
 - A diff with an exact copy of a hidden test fails with `hidden_test_leaked`.
-- The note of `finish --accepted no --notes` goes to the executor. Regente removes the names of the hidden tests and their lines of 8 characters or more. This is best effort: shorter lines and your own description of what they check go through.
+- The note of `finish --accepted no --notes` goes to the executor. Regenza removes the names of the hidden tests and their lines of 8 characters or more. This is best effort: shorter lines and your own description of what they check go through.
 
 The criteria always run in a disposable copy of the worktree, with your tests on top: what they write never reaches the worktree. Without hidden tests, they can also read the original worktree, for an environment installed there with absolute paths, but not write to it. The delivered patch never contains the hidden tests.
 
@@ -83,13 +83,13 @@ If the diff touches the place of a hidden test, every criterion must also pass w
 
 ### How hidden tests are isolated
 
-The executor's code runs inside the criteria, so their sandbox cannot read Regente's state, the other worktrees of the repository, the copies of other rounds or the `source` files. The copies live in a folder next to the state, with `-boxes` added to its name.
+The executor's code runs inside the criteria, so their sandbox cannot read Regenza's state, the other worktrees of the repository, the copies of other rounds or the `source` files. The copies live in a folder next to the state, with `-boxes` added to its name.
 
 With hidden tests, the criteria that do not cite them run first without them, and only that output can reach the executor. Then all of them run with the hidden tests, for you only. This can double the time. When a criterion ends, its process group is killed. On macOS the sandbox also blocks shared memory, preferences, the clipboard, the process list and signals to processes outside the sandbox, so a criterion that needs them (`pgrep`, for example) fails.
 
 ### Limits
 
-- The executor's own sandbox usually allows reads outside the worktree. Regente denies access to the repository's state and to the copies only for Claude run through its CLI. With Codex, Cursor, Antigravity and Claude Code subagents, an executor that searches the disk could find the file. `plan` then warns with `hidden_tests_readable`.
+- The executor's own sandbox usually allows reads outside the worktree. Regenza denies access to the repository's state and to the copies only for Claude run through its CLI. With Codex, Cursor, Antigravity and Claude Code subagents, an executor that searches the disk could find the file. `plan` then warns with `hidden_tests_readable`.
 - On macOS, named POSIX semaphores stay open between attempts, and a process that left its group with `setsid` can outlive the round.
 - `setup.command` runs outside the sandbox.
 
@@ -135,10 +135,10 @@ If a run stops with partial work, keep the diff and ask the user before changing
 
 The setup runs before the patch because it is outside the sandbox: the executor's code does not run there. If the criteria need the setup to see the patch, such as new dependencies, `deliver_acceptance_failed` suggests `deliver --yes --setup-after-patch`. That runs code from the executor outside the sandbox: show the user the files in the diff that control the installation and wait for their ok.
 
-If Regente dies while it writes to the main checkout, the next command that takes the run compares the files on disk: with everything written the run becomes `delivered`, with nothing written it stays accepted, and in between it stops with `delivery_incomplete`.
+If Regenza dies while it writes to the main checkout, the next command that takes the run compares the files on disk: with everything written the run becomes `delivered`, with nothing written it stays accepted, and in between it stops with `delivery_incomplete`.
 
 If a check fails, nothing is applied: `deliver_conflict` (the patch does not apply, the files changed meanwhile, or a git filter does not keep what they have on disk), `deliver_setup_failed`, `deliver_setup_changed_files` or `deliver_acceptance_failed`.
 
 ## Cleanup
 
-`cleanup --merged --yes`, and `cleanup --run <id> --yes` without `--discard`, only remove a worktree with nothing to lose. A delivered one counts only while the delivered content is in the main checkout or in a commit; otherwise its state is `delivery_lost`. An adjustment without a diff counts only while the local changes it started from are still there; otherwise it is `base_lost`. Content that is only in the worktree's index gives `staged_changes`, a submodule or nested repository with files gives `submodule_content` (Regente does not look for work inside it), and a commit on a detached HEAD gives `unmerged`. These need `--discard`, with the user's ok.
+`cleanup --merged --yes`, and `cleanup --run <id> --yes` without `--discard`, only remove a worktree with nothing to lose. A delivered one counts only while the delivered content is in the main checkout or in a commit; otherwise its state is `delivery_lost`. An adjustment without a diff counts only while the local changes it started from are still there; otherwise it is `base_lost`. Content that is only in the worktree's index gives `staged_changes`, a submodule or nested repository with files gives `submodule_content` (Regenza does not look for work inside it), and a commit on a detached HEAD gives `unmerged`. These need `--discard`, with the user's ok.

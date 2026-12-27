@@ -5,13 +5,13 @@ import { EXECUTORS, validModel } from "./models.mjs";
 import { fail } from "./output.mjs";
 
 // User preferences: allowed harnesses, forbidden ones and defaults per activity. The global file
-// applies to every repository; the .regente.json at the repository root can only restrict.
+// applies to every repository; the .regenza.json at the repository root can only restrict.
 export const ACTIVITIES = ["implement", "review", "ask"];
-export const REPO_FILE = ".regente.json";
+export const REPO_FILE = ".regenza.json";
 
 export function configHome(env = process.env) {
-  if (env.REGENTE_CONFIG_HOME) return path.resolve(env.REGENTE_CONFIG_HOME);
-  return path.join(env.XDG_CONFIG_HOME ? path.resolve(env.XDG_CONFIG_HOME) : path.join(os.homedir(), ".config"), "regente");
+  if (env.REGENZA_CONFIG_HOME) return path.resolve(env.REGENZA_CONFIG_HOME);
+  return path.join(env.XDG_CONFIG_HOME ? path.resolve(env.XDG_CONFIG_HOME) : path.join(os.homedir(), ".config"), "regenza");
 }
 
 export function globalFile(env = process.env) {

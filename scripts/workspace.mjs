@@ -348,7 +348,7 @@ export function computeDiffHash(run, { withPatch = false, withSize = false } = {
 }
 
 // context_files: main checkout files (with local changes) the executor needs to read. They go as a
-// read-only copy to the Regente state, outside the worktree and the diff.
+// read-only copy to the Regenza state, outside the worktree and the diff.
 const CONTEXT_LIMIT = 5 * 1024 * 1024;
 
 export function contextFiles(top, list) {

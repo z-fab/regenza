@@ -9,14 +9,15 @@ import { after, test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { uncitedHidden } from "./acceptance.mjs";
 import { checkSandbox, isolated, outputTail } from "./checks.mjs";
-import { pidAlive, processStamp, processStart, startTicks } from "./state.mjs";
+import { lost } from "./delivery.mjs";
+import { allWorktreesDirs, pidAlive, processStamp, processStart, runWorktreesDir, startTicks, stateRoot } from "./state.mjs";
 import { runBounded } from "./process.mjs";
 import { killSupervised } from "./supervisor.mjs";
 import { isSecret } from "./secrets.mjs";
 import { parseReport, schemaErrors, schemaErrorsFromFile } from "./report.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "regente-units-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "regenza-units-"));
 after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 test("on Linux, the sandbox covers what is closed before reopening the round's copy and temporary directory", () => {
@@ -202,7 +203,7 @@ for (let i = 0; i < 25; i += 1) killWholeGroup(spawnSync("sh", ["-c", "(sleep ${
 });
 
 test("an executor that exits without reading its input does not take the supervisor down", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "regente-stdin-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "regenza-stdin-"));
   try {
     const files = { stdoutFile: path.join(dir, "out"), stderrFile: path.join(dir, "err") };
     // The executor is gone before the input is written, as when it refuses to start.
@@ -224,5 +225,46 @@ test("the detail of a failed criterion keeps stdout and stderr, within the limit
     const tail = outputTail(`${"o".repeat(out)}O`, `${"e".repeat(err)}E`, 100);
     assert.equal(tail.length, 100);
     assert.match(tail, /O\n.*E$/);
+  }
+});
+
+test("the state and the worktrees of the older name are still found", () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(scratch, "home-")));
+  const repo = path.join(home, "repo");
+  const git = (...args) => assert.equal(spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", ...args]).status, 0, args.join(" "));
+  fs.mkdirSync(repo);
+  git("init", "-q");
+  git("commit", "-q", "--allow-empty", "-m", "one");
+  const before = Object.fromEntries(["HOME", "ORCHESTRATOR_STATE_DIR", "ORCHESTRATOR_WORKTREES_DIR"].map((key) => [key, process.env[key]]));
+  process.env.HOME = home;
+  delete process.env.ORCHESTRATOR_STATE_DIR;
+  delete process.env.ORCHESTRATOR_WORKTREES_DIR;
+  try {
+    const share = path.join(home, ".local", "share");
+    const [now, older, oldest] = [path.join(share, "regenza", "state"), path.join(share, "regente", "state"), path.join(home, ".claude", "orchestrator-state")];
+    assert.equal(stateRoot(), now);
+    for (const dir of [oldest, older, now]) {
+      fs.mkdirSync(dir, { recursive: true });
+      assert.equal(stateRoot(), dir);
+    }
+    assert(runWorktreesDir(repo).startsWith(path.join(share, "regenza", "worktrees")));
+    // A worktree and a branch left by the older name are listed, not hidden.
+    const left = path.join(allWorktreesDirs(repo)[1], "left");
+    assert(left.startsWith(path.join(share, "regente", "worktrees")));
+    git("worktree", "add", "-q", "-b", "regente/left", left);
+    const list = spawnSync(process.execPath, [path.join(here, "dispatch.mjs"), "cleanup", "--repo", repo, "--list"], { encoding: "utf8", env: process.env });
+    const { orphans } = JSON.parse(list.stdout);
+    assert.deepEqual(orphans.map((item) => item.path ?? item.branch).sort(), [left, "regente/left"].sort());
+    // What exists only in a branch of the tool, with either name, is not saved work of the user.
+    fs.writeFileSync(path.join(left, "a.txt"), "a\n");
+    for (const args of [["add", "a.txt"], ["commit", "-q", "-m", "two"]]) assert.equal(spawnSync("git", ["-C", left, "-c", "user.name=t", "-c", "user.email=t@t", ...args]).status, 0);
+    const sha = (...args) => spawnSync("git", ["-C", left, ...args], { encoding: "utf8" }).stdout.trim();
+    const content = { "a.txt": sha("ls-tree", "HEAD", "a.txt").split("\t")[0].split(" ").filter((_, i) => i !== 1).join(" ") };
+    const base = sha("rev-parse", "HEAD~1");
+    assert.deepEqual(lost(repo, content, base), ["a.txt"]);
+    git("branch", "mine", "regente/left");
+    assert.deepEqual(lost(repo, content, base), []);
+  } finally {
+    for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 });

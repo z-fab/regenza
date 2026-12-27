@@ -6,7 +6,7 @@ import { gitEnv, gitOk, MAX_BUFFER, repoTop, runGit } from "./git.mjs";
 import { worktreeGitProblem } from "./guard.mjs";
 import { deliveryProblem, legacyInplace, runningState, stopRun } from "./lifecycle.mjs";
 import { errorResult, fail, next, step } from "./output.mjs";
-import { dropBoxes, readRun, repoKey, runsFor, runWorktreesDir, withLock, writeRun } from "./state.mjs";
+import { RUN_BRANCHES, allWorktreesDirs, dropBoxes, readRun, repoKey, runsFor, withLock, writeRun } from "./state.mjs";
 import { jobActive, jobsFor } from "./supervisor.mjs";
 import {
   canonicalPath, computeDiffHash, pruneWorktreeMetadata, removeWorktreeDir, runLinks, SAFE_GIT, worktreeGit, worktreeStatus
@@ -95,7 +95,7 @@ function settledState(top, run) {
   const staged = stagedOnly(run, blobs);
   if (staged.length) return { state: "staged_changes", safe_to_clean: false, reason: `The worktree index has content that is not on disk: ${named(staged)}.` };
   const filled = filledSubmodules(run, blobs);
-  if (filled.length) return { state: "submodule_content", safe_to_clean: false, reason: `The worktree has submodules or nested repositories with files, and Regente does not check for work in them: ${named(filled)}.` };
+  if (filled.length) return { state: "submodule_content", safe_to_clean: false, reason: `The worktree has submodules or nested repositories with files, and Regenza does not check for work in them: ${named(filled)}.` };
   if (!delivered) return { state: "refused", safe_to_clean: true, reason: "Refused in finish; the worktree has not changed since." };
   // Runs delivered by an older version did not record the content: the diff of the worktree gives it.
   const content = run.delivered.after || Object.fromEntries(Object.entries(blobs).map(([file, item]) => [file, item.startsWith("000000") ? null : item]));
@@ -202,11 +202,10 @@ function findOrphans(top, knownRuns) {
   // Worktree a supervisor is still preparing: the run exists only when the setup finishes.
   for (const job of jobsFor(top).filter(jobActive)) {
     if (job.worktree) activeWorktrees.add(canonicalPath(job.worktree));
-    activeBranches.add(`regente/${job.id}`);
+    activeBranches.add(`regenza/${job.id}`);
   }
   const topReal = canonicalPath(top);
-  const repoWorktreesBase = canonicalPath(runWorktreesDir(top)) + path.sep;
-  const repoAsksBase = canonicalPath(path.join(repoKey(top).dir, "asks")) + path.sep;
+  const managed = [...allWorktreesDirs(top), path.join(repoKey(top).dir, "asks")].map((dir) => canonicalPath(dir) + path.sep);
   try {
     const raw = runGit(top, ["worktree", "list", "--porcelain"]);
     for (const block of raw.split("\n\n")) {
@@ -214,19 +213,19 @@ function findOrphans(top, knownRuns) {
       if (!wtLine) continue;
       const wtPath = canonicalPath(wtLine.slice("worktree ".length).trim());
       if (wtPath === topReal) continue;
-      const isManaged = wtPath.startsWith(repoWorktreesBase) || wtPath.startsWith(repoAsksBase);
+      const isManaged = managed.some((dir) => wtPath.startsWith(dir));
       if (isManaged && !activeWorktrees.has(wtPath)) {
-        orphans.push({ kind: "worktree", path: wtPath, reason: "Worktree in the Regente directory without a matching active run." });
+        orphans.push({ kind: "worktree", path: wtPath, reason: "Worktree in the Regenza directory without a matching active run." });
       }
     }
   } catch {
     // Do not break the inventory if git worktree list fails.
   }
   try {
-    const raw = runGit(top, ["branch", "--list", "regente/*", "--format=%(refname:short)"]);
+    const raw = runGit(top, ["branch", "--list", ...RUN_BRANCHES, "--format=%(refname:short)"]);
     for (const branch of raw.split("\n").map((line) => line.trim()).filter(Boolean)) {
       if (!activeBranches.has(branch)) {
-        orphans.push({ kind: "branch", branch, reason: "Branch regente/* without a matching active run." });
+        orphans.push({ kind: "branch", branch, reason: "Branch of the tool without a matching active run." });
       }
     }
   } catch {

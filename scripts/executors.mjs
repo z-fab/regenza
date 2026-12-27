@@ -138,7 +138,7 @@ export function runCanary(executor = "antigravity") {
     // Claude uses the cheapest model; agy stays on the CLI default.
     state.model = executor === "claude" ? "haiku" : null;
     // The real target must be in the home directory. Sandboxes usually allow /tmp.
-    outside = fs.mkdtempSync(path.join(process.env.ORCHESTRATOR_CANARY_HOME || os.homedir(), ".regente-canary-"));
+    outside = fs.mkdtempSync(path.join(process.env.ORCHESTRATOR_CANARY_HOME || os.homedir(), ".regenza-canary-"));
     const target = path.join(outside, "escaped.txt");
     const editTarget = path.join(outside, "edited.txt");
     runGit(ws, ["init", "-q"]);
@@ -429,7 +429,7 @@ function executorOptions(config) {
 }
 
 // Executor and model for an activity: the requested ones or, without them, the config default. Never
-// chooses alone: with neither, the error lists the options and suggests regente init.
+// chooses alone: with neither, the error lists the options and suggests regenza init.
 export function chooseSpec(activity, requested, config) {
   let spec, why;
   if (requested.executor) {

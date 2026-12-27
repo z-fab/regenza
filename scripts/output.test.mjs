@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { MESSAGES, RegenteError, commandsFor, complete, errorResult, fail, next } from "./output.mjs";
+import { MESSAGES, RegenzaError, commandsFor, complete, errorResult, fail, next } from "./output.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sources = fs.readdirSync(here).filter((name) => name.endsWith(".mjs") && !name.endsWith(".test.mjs"))
@@ -13,7 +13,7 @@ test("every code used is in the catalog, every catalog code is used, and errors.
   const used = sources.flatMap(({ text }) => [...text.matchAll(/(?:\bfail\(|stopRun\(|\berror: |\bout\()"([^"]*)"/g)].map((match) => match[1]));
   for (const code of used) assert.ok(Object.hasOwn(MESSAGES, code), `not in the catalog: ${code}`);
   const others = sources.filter(({ name }) => name !== "output.mjs").map(({ text }) => text).join("\n");
-  const doc = fs.readFileSync(path.join(here, "..", "skills", "regente", "references", "errors.md"), "utf8");
+  const doc = fs.readFileSync(path.join(here, "..", "skills", "regenza", "references", "errors.md"), "utf8");
   const documented = new Set(doc.split("\n").filter((line) => /^\| `/.test(line)).flatMap((line) => [...line.split("|")[1].matchAll(/`([a-z_]+)`/g)].map((match) => match[1])));
   for (const code of Object.keys(MESSAGES)) {
     assert.match(code, /^[a-z]+(_[a-z]+)*$/);
@@ -31,8 +31,8 @@ test("no code decides by the text of an error or throws an Error without a code"
 });
 
 test("errorResult and complete always give a code and a text", () => {
-  assert.throws(() => fail("cap_reached", undefined, { exit: 3, remaining: 0 }), RegenteError);
-  assert.deepEqual(errorResult(new RegenteError("cap_reached", undefined, { exit: 3, remaining: 0 })),
+  assert.throws(() => fail("cap_reached", undefined, { exit: 3, remaining: 0 }), RegenzaError);
+  assert.deepEqual(errorResult(new RegenzaError("cap_reached", undefined, { exit: 3, remaining: 0 })),
     { code: 3, body: { error: "cap_reached", message: MESSAGES.cap_reached, remaining: 0 } });
   assert.deepEqual(errorResult(new TypeError("x")), { code: 2, body: { error: "internal_error", message: "x" } });
   assert.equal(errorResult(undefined).body.message, MESSAGES.internal_error);
@@ -43,8 +43,8 @@ test("errorResult and complete always give a code and a text", () => {
 
 test("next builds the complete command, with the call's --repo quoted when needed", t => {
   t.after(() => commandsFor(null));
-  assert.deepEqual(next("verify --run x", "a reason"), { command: "regente verify --run x", why: "a reason" });
+  assert.deepEqual(next("verify --run x", "a reason"), { command: "regenza verify --run x", why: "a reason" });
   commandsFor("/tmp/my repo's");
-  assert.equal(next("init", "w").command, `regente init --repo '/tmp/my repo'\\''s'`);
-  assert.equal(next("verify --run x", "w").command, `regente verify --repo '/tmp/my repo'\\''s' --run x`);
+  assert.equal(next("init", "w").command, `regenza init --repo '/tmp/my repo'\\''s'`);
+  assert.equal(next("verify --run x", "w").command, `regenza verify --repo '/tmp/my repo'\\''s' --run x`);
 });

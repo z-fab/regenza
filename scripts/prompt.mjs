@@ -11,7 +11,7 @@ const PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export const REPORT_SCHEMA = path.join(PLUGIN_ROOT, "schemas", "executor-report.schema.json");
 
 // Two prompts, for writing (build) and reading (review), in roles/*.md. In Claude Code they are the
-// subagents regente:build and regente:review; in the other executors they go at the start of the request.
+// subagents regenza:build and regenza:review; in the other executors they go at the start of the request.
 export function loadRole(role) {
   const text = fs.readFileSync(path.join(PLUGIN_ROOT, "roles", `${role}.md`), "utf8");
   const match = text.match(/^---\n[\s\S]*?\n---\n([\s\S]*)$/);

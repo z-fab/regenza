@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fail } from "./output.mjs";
-import { dropBox, openBoxes, runWorktreesDir, scratchRoot, sleepMs, stateRoot } from "./state.mjs";
+import { dropBox, openBoxes, allWorktreesDirs, scratchRoot, sleepMs, stateRoot } from "./state.mjs";
 
 const text = value => typeof value === "string" && value.trim() && !value.includes("\0");
 const fields = new Set("id task_key brief allowed_paths acceptance executor model effort risk max_attempts timeout_sec context_files allow_dirty_base setup tests candidates follows".split(" "));
@@ -153,7 +153,7 @@ export function checkSandbox({ platform = process.platform, env = process.env } 
 // rounds, the other worktrees of the repository and the files the hidden tests came from.
 function closedPaths(run) {
   const sources = (run.tests?.hidden || []).map((item) => path.resolve(run.repo, item.source));
-  return [stateRoot(), scratchRoot(), runWorktreesDir(run.repo), ...sources].filter((item) => fs.existsSync(item)).map((item) => fs.realpathSync(item));
+  return [stateRoot(), scratchRoot(), ...allWorktreesDirs(run.repo), ...sources].filter((item) => fs.existsSync(item)).map((item) => fs.realpathSync(item));
 }
 
 // Time limit of each criterion (ORCHESTRATOR_CHECK_TIMEOUT_SEC changes it; the default is 300 s).

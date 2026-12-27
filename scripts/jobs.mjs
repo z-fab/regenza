@@ -33,7 +33,7 @@ export function closeJob(repo, job, status) {
         session_id: sessionIdFrom(readText(current.log_stdout)) || current.session_id };
     });
   } else if (job.worktree) {
-    removeCreatedWorktree(repo, job.worktree, `regente/${job.id}`);
+    removeCreatedWorktree(repo, job.worktree, `regenza/${job.id}`);
   }
   const next_action = run
     ? [step.verify(run.id, "Uses the partial diff left in the worktree."), ...retrySteps(run).filter((item) => item.command === step.retry(run.id).command), step.discard(run.id)]

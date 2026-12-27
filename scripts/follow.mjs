@@ -161,7 +161,7 @@ export function followBase(repo, task, previous) {
   const edited = authored.filter((file) => tree.get(file) !== content[file]);
   const warnings = [
     ...(edited.length ? [{ code: "acceptance_file_edited", paths: edited, message: `The user changed ${edited.join(", ")}, which an earlier run created and the acceptance criteria cite, and the executor may change it again. If it is a test, check in the diff that nothing the user added was weakened before you accept.` }] : []),
-    ...(state.left_out.length ? [{ code: "left_out_of_base", paths: state.left_out, message: `Not copied to the worktree: ${state.left_out.join(", ")}. Regente does not copy sensitive files, submodules or nested repositories.` }] : []),
+    ...(state.left_out.length ? [{ code: "left_out_of_base", paths: state.left_out, message: `Not copied to the worktree: ${state.left_out.join(", ")}. Regenza does not copy sensitive files, submodules or nested repositories.` }] : []),
     ...(authored.length ? [{ code: "acceptance_authored_by_executor", paths: authored, message: `The acceptance criteria cite ${authored.join(", ")}, created by an earlier run: ${weakProof(task.risk)}` }] : []),
   ];
   return { base: state.base, allowed_paths: [...task.allowed_paths, ...authored], tests, outside: state.outside, warnings,

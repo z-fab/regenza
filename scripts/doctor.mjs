@@ -47,7 +47,7 @@ export function doctor(opts) {
       entry.version = toolVersion(bin);
       entry.auth = authOf(executor);
       const native = executor === "claude" && insideClaudeCode();
-      if (native) entry.via = "Agent tool (subagents regente:build and regente:review)";
+      if (native) entry.via = "Agent tool (subagents regenza:build and regenza:review)";
       if (CANARY_EXECUTORS.includes(executor) && !native) {
         const canary = [true, executor].includes(opts.canary) ? runCanary(executor) : readCanary(executor);
         const valid = canaryValid(canary, bin);
@@ -68,7 +68,7 @@ export function doctor(opts) {
 }
 
 const INIT_QUESTIONS = [
-  { key: "harnesses", question: "Which harnesses may Regente use?", flag: "--harnesses a,b" },
+  { key: "harnesses", question: "Which harnesses may Regenza use?", flag: "--harnesses a,b" },
   { key: "never", question: "Is there an executor or model that must never be called? (executor or executor:glob, such as cursor:claude-*)", flag: "--never x,y" },
   { key: "implement", question: "Default executor and model to implement?", flag: "--implement executor:model" },
   { key: "review", question: "Default executor and model to review?", flag: "--review executor:model" },
@@ -78,7 +78,7 @@ const INIT_QUESTIONS = [
 const list = (value) => [].concat(value).flatMap((item) => String(item).split(",")).map((item) => item.trim()).filter(Boolean);
 
 // init without flags returns what doctor found and the questions; with flags it writes the file (global or,
-// with --repo-local, the repository's .regente.json). --show prints the effective config and its origin.
+// with --repo-local, the repository's .regenza.json). --show prints the effective config and its origin.
 export function init(opts) {
   const top = currentRepo(opts);
   if (opts.show === true) {

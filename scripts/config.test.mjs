@@ -6,20 +6,20 @@ import path from "node:path";
 import { configHome, loadConfig, forbidden, parseSpec, repoDefaultWarning, writeConfig, globalFile } from "./config.mjs";
 
 function setup(t, global, local) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "regente-config-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "regenza-config-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const env = { REGENTE_CONFIG_HOME: path.join(dir, "home") };
+  const env = { REGENZA_CONFIG_HOME: path.join(dir, "home") };
   const repo = path.join(dir, "repo");
   fs.mkdirSync(repo);
   if (global) writeConfig(globalFile(env), global);
-  if (local) fs.writeFileSync(path.join(repo, ".regente.json"), JSON.stringify(local));
+  if (local) fs.writeFileSync(path.join(repo, ".regenza.json"), JSON.stringify(local));
   return { env, repo, dir };
 }
 
 test("config directory: test variable, XDG and default", () => {
-  assert.equal(configHome({ REGENTE_CONFIG_HOME: "/x/y" }), "/x/y");
-  assert.equal(configHome({ XDG_CONFIG_HOME: "/cfg" }), "/cfg/regente");
-  assert.equal(configHome({}), path.join(os.homedir(), ".config", "regente"));
+  assert.equal(configHome({ REGENZA_CONFIG_HOME: "/x/y" }), "/x/y");
+  assert.equal(configHome({ XDG_CONFIG_HOME: "/cfg" }), "/cfg/regenza");
+  assert.equal(configHome({}), path.join(os.homedir(), ".config", "regenza"));
 });
 
 test("never accepts executor or executor:glob, and harnesses restricts", () => {
@@ -38,10 +38,10 @@ test("never accepts executor or executor:glob, and harnesses restricts", () => {
 test("no file gives an empty config; an invalid file gives a clear error", t => {
   const { env, repo } = setup(t);
   assert.deepEqual(loadConfig(repo, env).config, {});
-  fs.writeFileSync(path.join(repo, ".regente.json"), JSON.stringify({ harnesses: ["openai"] }));
-  assert.throws(() => loadConfig(repo, env), { code: "invalid_config", body: { file: path.join(repo, ".regente.json"), field: "harnesses" } });
-  fs.writeFileSync(path.join(repo, ".regente.json"), JSON.stringify({ defaults: { build: "codex" } }));
-  assert.throws(() => loadConfig(repo, env), { code: "invalid_config", body: { file: path.join(repo, ".regente.json"), field: "defaults.build" } });
+  fs.writeFileSync(path.join(repo, ".regenza.json"), JSON.stringify({ harnesses: ["openai"] }));
+  assert.throws(() => loadConfig(repo, env), { code: "invalid_config", body: { file: path.join(repo, ".regenza.json"), field: "harnesses" } });
+  fs.writeFileSync(path.join(repo, ".regenza.json"), JSON.stringify({ defaults: { build: "codex" } }));
+  assert.throws(() => loadConfig(repo, env), { code: "invalid_config", body: { file: path.join(repo, ".regenza.json"), field: "defaults.build" } });
 });
 
 test("the repository only restricts: it does not allow what the global config forbids", t => {

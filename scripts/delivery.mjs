@@ -5,7 +5,7 @@ import path from "node:path";
 import { contentHash, lstat } from "./acceptance.mjs";
 import { gitEnv, gitFailure, MAX_BUFFER, repoTop } from "./git.mjs";
 import { fail } from "./output.mjs";
-import { dropBox, ensureDir, pidAlive, readRun, runPath, stateRoot, withLock, writeRun } from "./state.mjs";
+import { RUN_BRANCHES, dropBox, ensureDir, pidAlive, readRun, runPath, stateRoot, withLock, writeRun } from "./state.mjs";
 import { removeWorktreeDir, SAFE_GIT } from "./workspace.mjs";
 
 // What a delivery writes to the main checkout, and the record that lets a later command finish one that
@@ -99,7 +99,7 @@ export function lost(top, content, since) {
   const left = differing(top, content);
   if (!left.length) return left;
   const head = treeContent(top, "HEAD");
-  const commits = git(top, ["rev-list", "HEAD", "--exclude=regente/*", "--branches", "--not", since]);
+  const commits = git(top, ["rev-list", "HEAD", ...RUN_BRANCHES.map((name) => `--exclude=${name}`), "--branches", "--not", since]);
   const committed = new Set(!commits ? [] : rawEntries(git(top, ["diff-tree", "--stdin", "-r", "-m", "--root", "--raw", "-z", "--no-renames", "--no-abbrev", "--no-commit-id"], { input: commits }))
     .map(([file, item]) => `${item}\t${file}`));
   return left.filter((file) => (head.get(file) ?? null) !== content[file] && !committed.has(`${content[file]}\t${file}`));
@@ -121,9 +121,9 @@ export function checkoutBase(top, head, files) {
   });
   if (tree === git(top, ["rev-parse", `${head}^{tree}`]).trim()) return { base: head, content, skipped };
   const date = git(top, ["show", "-s", "--format=%ct +0000", head]).trim();
-  const who = { NAME: "Regente", EMAIL: "regente@localhost", DATE: date };
+  const who = { NAME: "Regenza", EMAIL: "regenza@localhost", DATE: date };
   const env = { ...process.env, ...Object.fromEntries(["AUTHOR", "COMMITTER"].flatMap((role) => Object.entries(who).map(([key, value]) => [`GIT_${role}_${key}`, value]))) };
-  return { base: git(top, ["commit-tree", tree, "-p", head, "-m", "State of the main checkout for an adjustment (Regente)"], { env }).trim(), content, skipped };
+  return { base: git(top, ["commit-tree", tree, "-p", head, "-m", "State of the main checkout for an adjustment (Regenza)"], { env }).trim(), content, skipped };
 }
 
 // What is left of a delivery: `lost` as above, and `gone` when every file is back to what HEAD has.
@@ -225,7 +225,7 @@ export function obstructed(top, raw, before, after) {
 
 // Where the delivered files wait before they enter the main checkout: in its git dir, so on its disk.
 export function stagingDir(repo) {
-  return path.join(git(repo, ["rev-parse", "--absolute-git-dir"]).trim(), `regente-${process.pid}-${crypto.randomBytes(3).toString("hex")}`);
+  return path.join(git(repo, ["rev-parse", "--absolute-git-dir"]).trim(), `regenza-${process.pid}-${crypto.randomBytes(3).toString("hex")}`);
 }
 
 // Copies to `staging` the files as they are in the disposable worktree, with the filters git applied there
@@ -264,7 +264,7 @@ function take(from, dest) {
   } catch (error) {
     if (error.code !== "EXDEV") throw error;
     // The git dir is on another disk: out of its place first, so an edit saved meanwhile is not deleted.
-    const near = `${from}.regente-${crypto.randomBytes(3).toString("hex")}`;
+    const near = `${from}.regenza-${crypto.randomBytes(3).toString("hex")}`;
     fs.renameSync(from, near);
     putNew(near, dest);
     fs.unlinkSync(near);
