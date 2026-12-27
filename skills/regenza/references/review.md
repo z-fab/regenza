@@ -6,7 +6,7 @@ Both are read-only, do not count towards `max_attempts`, and use the same execut
 
 `review --run <id> [--executor <e> [--model <m>]] [--effort <level>] [--focus "..."]`
 
-The reviewer receives the brief, the criteria and the diff, and opens a disposable copy of the repository: the base with the verified diff, written by git. It never opens the executor's worktree, so ignored files, nested repositories and anything else outside the diff are not there. If the worktree changes during the review, the result is `worktree_modified`.
+The reviewer receives the brief, the criteria, the files of `context_files` and the diff, and opens a disposable copy of the repository: the base with the verified diff, written by git. It never opens the executor's worktree, so ignored files, nested repositories and anything else outside the diff are not there. If the worktree changes during the review, the result is `worktree_modified`.
 
 A criterion that cites a hidden test appears only as a number, because the findings go back to the executor. The answer is written in the language of the brief.
 

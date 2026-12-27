@@ -84,10 +84,29 @@ const mentions = (text, name) => new RegExp(`(^|[^A-Za-z0-9_-])${escapeRe(name)}
 // In running text only a name that cannot be mistaken for a common word counts.
 const distinctive = (name) => name.length > 4 && /[./_-]/.test(name);
 
+// Refuses context files that are a hidden test or name one: by its path, its whole file name, its dotted module or a
+// name like test_login. Another file with a similar name, or the folder of the test, is not a mention.
+export function contextNames(hidden, files) {
+  const names = [...new Set(hidden.flatMap((item) => {
+    const whole = [item.target, item.source].filter(Boolean).flatMap((file) => [file, path.basename(file)]);
+    const module = item.target.replace(/\.[^./]+$/, "").split("/");
+    const stem = module.at(-1);
+    return [...whole, ...(module.length > 1 ? [module.join(".")] : []), ...(/^(test_\w+|\w+_test)$/i.test(stem) ? [stem] : [])].filter((name) => item.names.includes(name));
+  }))];
+  for (const file of hidden.length ? files : []) {
+    const data = fs.readFileSync(file.real);
+    if (hidden.some((item) => item.sha256 === sha256(data))) fail("hidden_test_exposed", `${file.rel}, in context_files, is a hidden test, and the executor would read it. Remove the file.`, { field: "context_files" });
+    const content = data.toString("utf8");
+    const cited = names.find((name) => new RegExp(`(^|[^A-Za-z0-9_-])${escapeRe(name)}(?![A-Za-z0-9_-]|\\.\\w)`, "i").test(content));
+    if (cited) fail("hidden_test_exposed", `${file.rel}, in context_files, names a hidden test (${cited}), and the executor would read it. Remove the mention or the file.`, { field: "context_files" });
+  }
+}
+
 // Checks the contract tests against the base and keeps the hidden ones in the state, by content hash.
+// `context` lists the files of context_files, whose text may name a hidden test.
 // `exposed` lists the checkout files and directories the contract already hands to the executor.
 // `inherited` lists hidden tests an earlier run already stored: they keep their first source and its names.
-export function storeTests(repo, base, task, { exposed = [], attached = false, inherited = [] } = {}) {
+export function storeTests(repo, base, task, { exposed = [], context = [], attached = false, inherited = [] } = {}) {
   const { visible = [], hidden = [] } = task.tests;
   const tree = baseTree(repo, base);
   const files = [...tree.keys()];
@@ -141,6 +160,7 @@ export function storeTests(repo, base, task, { exposed = [], attached = false, i
     const shown = [task.brief, task.setup?.command || "", ...task.allowed_paths].join("\n");
     const named = stored.flatMap((item) => item.names).find((name) => distinctive(name) && mentions(shown, name));
     if (named) fail("hidden_test_exposed", `The brief, allowed_paths or setup names a hidden test (${named}), and the executor would read it. Remove the mention.`, { field: "brief" });
+    contextNames(stored, context);
   }
   return { tests: { visible, hidden: stored }, warnings };
 }
@@ -233,7 +253,7 @@ export function protectedCriteria(repo, base, { allowed_paths, acceptance }, pat
 // The items (criteria or checks) that name a coordinator test, by its path or its folder.
 export function namingTests(tests, items, argvOf = (item) => item) {
   const hidden = tests?.hidden || [];
-  return items.filter((item) => uncitedHidden([argvOf(item)], hidden).length < hidden.length ||
+  return items.filter((item) => hidden.some((test) => !uncitedHidden([argvOf(item)], [test]).length) ||
     (tests?.visible || []).some((file) => argvOf(item).some((arg) => cites(arg, file.replace(/\/$/, "")))));
 }
 

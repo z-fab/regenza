@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { missingCriteria, namingTests, protectedCriteria, runCriteria, storeTests, uncitedHidden } from "./acceptance.mjs";
+import { contextNames, missingCriteria, namingTests, protectedCriteria, runCriteria, storeTests, uncitedHidden } from "./acceptance.mjs";
 import { checkTask, environmentFailed, overlapsScope, proofKinds, reviewRequired } from "./checks.mjs";
 import { staleWorktreesSummary } from "./cleanup.mjs";
 import { loadConfig, parseSpec, repoDefaultWarning } from "./config.mjs";
@@ -16,7 +16,7 @@ import { planNotes } from "./notes.mjs";
 import { fail, next, quote, step } from "./output.mjs";
 import { ensureDir, hash, readRun, repoKey, runsFor, validId, withLock, writeRun } from "./state.mjs";
 import { jobActive, jobsFor } from "./supervisor.mjs";
-import { assertSetupCommand, computeDiffHash, contextFiles, resolveSha, submodulePaths, trustedGitDir } from "./workspace.mjs";
+import { assertSetupCommand, computeDiffHash, contextFiles, copiedContext, resolveSha, submodulePaths, trustedGitDir } from "./workspace.mjs";
 
 // Approved plan: contract, warnings and scope extension.
 
@@ -55,7 +55,10 @@ function addTest(repo, run, text) {
   checkTask(contract);
   const taken = [...(run.tests?.hidden || []).map((item) => item.target), ...diff.paths].filter((file) => overlapsScope(file, given.target));
   if (taken.length) return { code: 8, body: { error: "hidden_test_conflict", message: `The path of the test is taken by ${taken.join(", ")}. Give another target.`, paths: taken, next_action: step.status(run.id), run } };
-  const stored = storeTests(repo, run.base_sha, contract, { exposed: exposedPaths(repo, { setup }, contextFiles(repo, context_files?.filter((file) => fs.existsSync(path.join(repo, file))))) });
+  const present = contextOf(repo, context_files);
+  const stored = storeTests(repo, run.base_sha, contract, { exposed: exposedPaths(repo, { setup }, present) });
+  // What the executor has is the copy made when the run started, not what is in the checkout now.
+  contextNames(stored.tests.hidden, copiedContext(run.context_dir));
   const uncited = uncitedHidden(given.criterion ? [given.criterion] : acceptance, stored.tests.hidden);
   if (uncited.length) bad(`no criterion runs ${given.target}. Give the command in criterion.`);
   const tests = { visible: run.tests?.visible || [], hidden: [...(run.tests?.hidden || []), ...stored.tests.hidden] };
@@ -123,6 +126,9 @@ export function amend(opts) {
   });
 }
 
+// The context files that are still in the checkout: a run may outlive them.
+const contextOf = (repo, list = []) => { const left = list.filter((file) => fs.existsSync(path.join(repo, file))); return left.length ? contextFiles(repo, left) : []; };
+
 // Checkout directories and files the contract hands to the executor: a hidden test must not be there.
 function exposedPaths(repo, task, context) {
   const linked = [...(task.setup?.link || []), ...(task.setup?.symlink || [])].map((rel) => path.join(repo, String(rel)));
@@ -176,7 +182,7 @@ export function plan(opts) {
   if (task.setup?.command) assertSetupCommand(task.setup.command);
   const context = contextFiles(repo, task.context_files);
   const base = followed ? followed.base : resolveSha(repo, "HEAD");
-  const tests = task.tests && storeTests(repo, base, task, { exposed: exposedPaths(repo, task, context), inherited: previous?.run.tests?.hidden });
+  const tests = task.tests && storeTests(repo, base, task, { exposed: exposedPaths(repo, task, context), context, inherited: previous?.run.tests?.hidden });
   if (task.proof.bug && !namingTests(tests?.tests, task.acceptance).length) {
     fail("proof_required", "No criterion names the test of the bug, so nothing can show that it fails on the original code. Add a criterion with its path or its folder.", { field: "acceptance" });
   }

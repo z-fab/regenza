@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 — 2026-12-27
+
+### Added
+- With a decizo card in building, `deliver` returns what goes to its Plan: one line of evidence for each criterion, what nobody saw, and a note with the review and the findings left. The coordinator writes it; Regenza never writes in `.decizo/`.
+
+### Changed
+- The approval of the Plan of a card is also the ok for the contract, unless the contract has something that the user did not see.
+- The contract of a card does not repeat its rules: the executor reads the Design and the Plan as context.
+- `plan` refuses a file in `context_files` that names a hidden test.
+
+### Fixed
+- The reviewer did not receive `context_files`, so a request that points to them could not be reviewed completely.
+
 ## 2.3.0 — 2026-12-27
 
 ### Added

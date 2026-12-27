@@ -21,7 +21,7 @@ Optional:
 | `task_key` | Links runs of the same task. Defaults to `id`. |
 | `max_attempts` | 1 to 20 per `task_key`. Default 4. |
 | `timeout_sec` | Time limit of the executor. Default 3600. |
-| `context_files` | Files or folders of the main checkout, even uncommitted, given as a read-only copy outside the worktree. Up to 5 MB. |
+| `context_files` | Files or folders of the main checkout, even uncommitted, given as a read-only copy outside the worktree. Up to 5 MB. None of them can name a hidden test. |
 | `allow_dirty_base` | Accepts local changes inside `allowed_paths`. |
 | `setup` | `command` (one shell command as text, such as `"npm ci"`), `link`, `symlink`, `timeout_sec` (default 900). |
 | `tests` | Tests written by the coordinator. See below. |

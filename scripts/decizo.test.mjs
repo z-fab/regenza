@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { suggestDecizo } from "./decizo.mjs";
+import { proofsOf, suggestDecizo } from "./decizo.mjs";
 
 import os from "node:os";
 
@@ -131,4 +131,61 @@ test("suggestDecizo: after deliver, the command names the uncommitted files of t
   await suggestDecizo({ id: "card", repo, delivered: after("saved.txt") }, { body: committed }, () => [], true, true);
   assert.equal(committed.decizo.suggested_command, "decizo brief card", "without a file, the command would deliver the whole folder");
   assert.match(committed.decizo.message, /commit:<sha>/);
+});
+
+const accepted = (extra = {}, verdict = {}) => ({ id: "two", task_key: "card", verdict: { accepted: true, diff_hash: "d", not_seen: "none", ...verdict },
+  delivered: { after: {}, checks: [{ argv: ["npm", "test"], exit_code: 0 }] }, reviews: [{ valid: true, executor: "codex", model: "m", independence: "cross_family", diff_hash: "d", label: "a" }], ...extra });
+
+test("the evidence is one line per criterion that Decizo can read, whatever the command has", () => {
+  const checks = [["npm", "test"], ["sh", "-c", "echo 'a → b' — evidence: x -> y\n  exit 0"], ["sh", "-c", "x".repeat(900)], ["sh", "-c", "a\u00a0b"]].map((argv) => ({ argv, exit_code: 0 }));
+  const { evidence } = proofsOf(accepted({ delivered: { checks: [...checks, { argv: ["false"], exit_code: 1 }] } }));
+  assert.equal(evidence.length, 4, "a criterion that failed proves nothing");
+  assert.deepEqual(evidence.map((item) => item.line).slice(1), [2, 3, 4].map((n) => `— evidence: acceptance criterion ${n} of the run → passed (regenza two)`), "a command changed or cut would be another one");
+  assert.equal(evidence[0].line, "— evidence: npm test → passed (regenza two)");
+  for (const { line } of evidence) {
+    assert.doesNotMatch(line, /[\n\r]/);
+    assert.equal(line.split("—").length, 2, line);
+    assert.equal(line.slice(line.lastIndexOf(" → ") + 3), "passed (regenza two)");
+    assert.ok(line.length < 300);
+  }
+});
+
+test("the note says who reviewed, what the user waived and what was left, and stays short", () => {
+  assert.equal(proofsOf(accepted()).note, "Regenza two. Review: codex:m (cross_family).");
+  assert.equal(proofsOf(accepted()).not_seen, undefined);
+  assert.equal(proofsOf(accepted({}, { not_seen: "The phone\nlayout" })).not_seen, "The phone layout");
+  assert.equal(proofsOf(accepted({ reviews: [{ valid: true, executor: "codex", model: null, effective_model: "real", diff_hash: "d", label: "a" }] })).note, "Regenza two. Review: codex:real.");
+  const taken = proofsOf(accepted({ tests: { hidden: [{ target: "tests/a.test.js", names: ["tests/a.test.js"] }] }, delivered: { checks: [["node", "tests/a.test.js"], ["npm", "test"]].map((argv) => ({ argv, exit_code: 0 })) } }));
+  assert.deepEqual(taken.evidence.map((item) => item.line), ["acceptance criterion 1 of the run", "npm test"].map((name) => `— evidence: ${name} → passed, with hidden tests that are not in the project (regenza two)`));
+  const two = proofsOf(accepted({ tests: { hidden: ["a", "b"].map((n) => ({ target: `tests/${n}.test.js`, names: [`tests/${n}.test.js`] })) } }));
+  assert.match(two.evidence[0].line, /evidence: npm test →/, "a command that names neither test keeps its text");
+  const waived = proofsOf(accepted({ reviews: [{ valid: true, executor: "codex", model: "old", diff_hash: "other", label: "a" }] }, { review_waived: true, user_said: "go on — without it" })).note;
+  assert.equal(waived, 'Regenza two. Required review waived by the user: "go on — without it".');
+  const long = proofsOf(accepted({}, { findings_left: Array.from({ length: 40 }, (_, i) => ({ id: `R1-${i}`, summary: "s".repeat(90) })) })).note;
+  assert.ok(long.length <= 250 && long.includes("Findings left: 40. Review: codex:m (cross_family). Left: R1-0"), long);
+  assert.deepEqual(proofsOf({ id: "old", delivered: { after: {} } }), {}, "a run from before has nothing to give");
+});
+
+test("the evidence comes with each delivery of a card in building, and the command only with the last", async () => {
+  const repo = makeRepo("evidence");
+  writeCard(repo, "card", "building");
+  fs.writeFileSync(path.join(repo, "new.txt"), "new\n");
+  const run = { ...accepted(), repo };
+  run.delivered.after = { "new.txt": `100644 ${git(repo, ["hash-object", "new.txt"])}` };
+  const at = async (runs, task = run) => { const body = {}; await suggestDecizo(task, { body }, () => runs, true, true); return body.decizo; };
+  const open = await at([{ id: "part2", task_key: "card", status: "running" }]);
+  assert.deepEqual([open.evidence.length, open.suggested_command], [1, "decizo brief card"]);
+  assert.equal((await at([{ id: "loser", task_key: "card", status: "verified", group: "g", verdict: { accepted: false } }])).suggested_command.slice(0, 23), "decizo move card review", "a refused candidate is not open work");
+  const last = await at([]);
+  assert.equal(last.evidence.length, 1);
+  assert.match(last.suggested_command, /--note '<what was delivered> Regenza two\. Review: codex:m \(cross_family\)\.'$/);
+  for (const status of ["ready", "review", "done"]) {
+    writeCard(repo, "card", status);
+    assert.equal((await at([]))?.evidence, undefined, status);
+  }
+  assert.equal(await at([], { ...run, task_key: "absent" }), undefined, "no card, no hint");
+  const before = {};
+  writeCard(repo, "card", "building");
+  await suggestDecizo(run, { body: before }, () => [], true);
+  assert.equal(before.decizo.evidence, undefined, "only after the delivery");
 });

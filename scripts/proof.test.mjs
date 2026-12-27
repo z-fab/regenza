@@ -297,6 +297,52 @@ test("tests written by another run: the acceptance waits for them", () => {
   assert.equal(accept("maker", "--user-said", "ok").ok, true);
 });
 
+test("the reviewer reads the context that the request points to", () => {
+  const { repo, cli, start, review, prompts } = project("seen");
+  fs.writeFileSync(path.join(repo, "rules.md"), "The rule\n");
+  start("rd", { proof: CRITERIA, model: "gpt-author", context_files: ["rules.md"] });
+  review("rd", []);
+  const [, dir] = /as context are in (\S+), outside the copy/.exec(prompts().at(-1));
+  assert.equal(path.basename(dir), "context");
+  assert.equal(fs.existsSync(dir), false, "removed with the rest of the review");
+  const { run } = cli(["status", "--run", "rd"]);
+  fs.rmSync(run.context_dir, { recursive: true, force: true });
+  assert.throws(() => review("rd", []), /review_incomplete.*context_files_missing/, "without the context, the review does not count");
+});
+
+test("a test added later is checked against the context that the executor received", () => {
+  const { repo, start, logic, review, judge, addTest } = project("kept");
+  fs.writeFileSync(path.join(repo, "rules.md"), "See second.hidden.sh\n");
+  start("kc", logic({ model: "gpt-author", context_files: ["rules.md"] }));
+  fs.writeFileSync(path.join(repo, "rules.md"), "Nothing here now\n");
+  review("kc", [finding()]);
+  judge("kc", [CONFIRMED("R1-1")]);
+  assert.equal(addTest("kc", "R1-1", "second").error, "hidden_test_exposed");
+});
+
+test("a context file that names a hidden test is refused before the run", () => {
+  const { repo, cli, logic } = project("context");
+  const planned = (extra) => cli(["plan", "--task", "-"], { input: { id: "cx", brief: "Follow plan.md", allowed_paths: ["src/"], executor: "codex", ...logic(), ...extra } });
+  fs.mkdirSync(path.join(repo, "card"));
+  fs.writeFileSync(path.join(repo, "card", "plan.md"), "## Tests\n- [ ] The first test of the folder tests/ holds\n");
+  assert.equal(planned({ context_files: ["card/"] }).ok, true);
+  for (const name of ["tests/first.hidden.sh", "first.hidden.sh"]) {
+    fs.writeFileSync(path.join(repo, "card", "plan.md"), `- [ ] It holds, see ${name}.\n`);
+    const refused = planned({ context_files: ["card/plan.md"] });
+    assert.deepEqual([refused.error, refused.field], ["hidden_test_exposed", "context_files"], name);
+    assert.match(refused.message, /card\/plan\.md/);
+  }
+  assert.equal(planned({}).ok, true, "without the context, nothing names it");
+  fs.writeFileSync(path.join(repo, "card", "plan.md"), "Like tests/first.hidden.sh.old and first.hidden.js, in tests/. Each test-case counts.\n");
+  const similar = planned({ context_files: ["card/plan.md"] });
+  assert.equal(similar.ok, true, "another file with a similar name is not the test");
+  fs.writeFileSync(path.join(repo, "card", "plan.md"), "Now it names first.hidden.sh.\n");
+  const late = cli(["run", "--approved", similar.plan_id, "--wait"]);
+  assert.equal(late.error, "hidden_test_exposed", "the context changed after the plan");
+  fs.copyFileSync(logic().tests.hidden[0].source, path.join(repo, "card", "plan.md"));
+  assert.equal(cli(["run", "--approved", similar.plan_id, "--wait"]).error, "hidden_test_exposed", "the test itself, under another name");
+});
+
 test("a run approved before the proof existed ends with the rules it had", () => {
   const { dir, cli, ok, start, logic } = project("old");
   start("old", logic());

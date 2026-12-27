@@ -389,6 +389,13 @@ export function contextFiles(top, list) {
   return files;
 }
 
+// The files of the copy that the executor reads.
+export function copiedContext(dir) {
+  if (!dir || !fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((item) => item.isFile())
+    .map((item) => path.join(item.parentPath, item.name)).map((real) => ({ rel: path.relative(dir, real), real }));
+}
+
 export function copyContext(top, task, files) {
   if (!files.length) return null;
   const dir = path.join(stateRoot(), "context", path.basename(repoKey(top).dir), safeName(task.id));

@@ -47,7 +47,7 @@ Every command prints one JSON object to stdout.
 | `executor_forbidden` | The config forbids it (`reason`, `rule`). Choose one of `options`. |
 | `sensitive_file` | Remove the file from the contract or the attachments. |
 | `setup_command_refused` | Remove the destructive operation from `setup.command`. |
-| `hidden_test_exposed` | Change what would let the executor see the hidden test. |
+| `hidden_test_exposed` | Change what would let the executor see the hidden test. `field` says where: the brief, the scope, a file of `context_files`. |
 | `dirty_checkout` | There are local changes in the scope (`paths`). Commit them first, or use `allow_dirty_base` with the user's ok. |
 
 ## Plan and preparation

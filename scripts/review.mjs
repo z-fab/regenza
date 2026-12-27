@@ -118,7 +118,10 @@ function saveReview(repo, run, build) {
 }
 
 // The content provided and the names can be checked. The reading is declared by the reviewer.
-function reviewCoverage(paths, diff, report, previous) {
+// The request may be only a pointer to the context: without it, nobody can tell if the change does what was asked.
+const contextLost = (run) => Boolean(run.context_dir) && !fs.existsSync(run.context_dir);
+
+function reviewCoverage(paths, diff, report, previous, lost) {
   const strings = xs => Array.isArray(xs) && xs.every(x => typeof x === "string");
   const declared = typeof report?.diff_read === "boolean" &&
     strings(report.files_reviewed) && strings(report.limitations);
@@ -139,6 +142,7 @@ function reviewCoverage(paths, diff, report, previous) {
       && typeof item.reason === "string" && item.reason.trim())) limitations.push("missing_resolutions");
   }
   if (!declared || !report.diff_read) limitations.push("diff_not_read");
+  if (lost) limitations.push("context_files_missing");
 
   const complete = paths.length && !missing.length && !limitations.length;
   return {
@@ -242,6 +246,9 @@ async function reviewRun(opts) {
     } else if (agentTool) {
       fs.writeFileSync(patch, diff.data);
     }
+    // What the executor received as context: the request may point to it.
+    const context = run.context_dir && fs.existsSync(run.context_dir) ? path.join(box, "context") : null;
+    if (context) fs.cpSync(run.context_dir, context, { recursive: true });
     const notes = reviewNotes(run);
     const prompt = [
       `You are reviewing a change made by another agent. ${readOnlyHint(spec.executor)} Use the diff given below, without running git diff.`,
@@ -256,6 +263,7 @@ async function reviewRun(opts) {
       "",
       "Original request:",
       brief || "(no brief)",
+      context ? `The files given to the executor as context are in ${context}, outside the copy. Read the ones that the request cites: they say what was asked.` : "",
       "",
       run.tests?.hidden.length ? "The coordinator also has tests that are not in the copy: a criterion below shown only as a number runs them, and they passed. So do not report that a behavior has no test. weak_test is only for a test that the change adds or edits." : "",
       "Acceptance criteria:",
@@ -285,7 +293,7 @@ async function reviewRun(opts) {
         next_action: next(`review --run ${run.id} --record ${quote(out)}${spec.model ? ` --model ${spec.model}` : ""} --diff-hash ${reviewedHash(run, before)}`,
           `${agentCall("regenza:review", spec.model, promptFile)} Store the JSON it returns in ${out} and record it with this command.`) } };
     }
-    outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental ? box : null, prompt, schema: schemaFor(repo, REVIEW_SCHEMA), images }, {
+    outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental || context ? box : null, prompt, schema: schemaFor(repo, REVIEW_SCHEMA), images }, {
       cwd: copy, logBase, timeoutSec: Number(opts["timeout-sec"]) || 1800,
     });
   } finally {
@@ -298,7 +306,7 @@ async function reviewRun(opts) {
     : !afterGuard.ok ? afterGuard.reason : null;
   if (reason) return { code: 5, body: { error: reason, message: reason === "main_in_scope" ? guardMessage(afterGuard) : MESSAGES[reason], guard: afterGuard, next_action: step.status(run.id) } };
   const report = parseReport(outcome.answer);
-  const coverage = reviewCoverage(current.paths, diff, report, previous);
+  const coverage = reviewCoverage(current.paths, diff, report, previous, contextLost(run));
   spec.effective_model = outcome.effective_model;
   spec.independence = independence(run, spec);
   return storeReview(repo, run, { label, spec, before, tree: diff.tree, paths: current.paths, report, coverage, previous,
@@ -393,7 +401,7 @@ function recordReview(opts, repo, run) {
   }
   const diff = diffText(run, null);
   if (diff.hash !== current.diff_hash) return stopRun("diff_changed_before_review", step.review(run.id, "Reviews the current diff."), run);
-  const coverage = reviewCoverage(current.paths, { ...diff, truncated: false, binary: false }, report, null);
+  const coverage = reviewCoverage(current.paths, { ...diff, truncated: false, binary: false }, report, null, contextLost(run));
   const label = `${run.id}-review-${(run.reviews || []).length + 1}-${crypto.randomUUID()}`;
   const result = storeReview(repo, run, { label, spec, before: current.diff_hash, tree: diff.tree, paths: current.paths, report, coverage,
     previous: null, raw: null });

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { namingTests, runCriteria } from "./acceptance.mjs";
+import { contextNames, namingTests, runCriteria } from "./acceptance.mjs";
 import { environmentFailed } from "./checks.mjs";
 import { retryProblem, userSaid } from "./findings.mjs";
 import {
@@ -31,7 +31,7 @@ import { waitRun } from "./status.mjs";
 import { dropJob, jobActive, readJob, spawnSupervisor, withJobLock } from "./supervisor.mjs";
 import { verify } from "./verify.mjs";
 import {
-  assertLinkFile, assertSetupCommand, assertSymlinkSource, computeDiffHash, contextFiles, copyContext, layeredLink,
+  assertLinkFile, assertSetupCommand, assertSymlinkSource, computeDiffHash, contextFiles, copiedContext, copyContext, layeredLink,
   linkDestination, linkPrint, makeLayeredLink, removeCreatedWorktree, resolveSha, runSetup, submoduleWarnings
 } from "./workspace.mjs";
 
@@ -113,6 +113,8 @@ function prepare(opts) {
     let baseline;
     let agentFiles;
     try {
+      // The context may have changed since the plan.
+      contextNames(task.tests?.hidden || [], copiedContext(contextDir));
       ensureDir(path.dirname(worktree));
       phase("prepare", { worktree });
       runGit(top, ["worktree", "add", "-b", `regenza/${task.id}`, worktree, base]);
