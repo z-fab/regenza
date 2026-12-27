@@ -37,13 +37,14 @@ function validRule(rule) {
 export function validate(config, file) {
   const bad = (detail, field) => fail("invalid_config", `Invalid configuration in ${file}: ${detail}`, { file, field });
   if (!config || typeof config !== "object" || Array.isArray(config)) bad("expected a JSON object.");
-  for (const key of Object.keys(config)) if (!["harnesses", "never", "defaults"].includes(key)) bad(`unknown field ${key}.`, key);
+  for (const key of Object.keys(config)) if (!["harnesses", "never", "defaults", "notes"].includes(key)) bad(`unknown field ${key}.`, key);
   if (config.harnesses !== undefined && (!Array.isArray(config.harnesses) || config.harnesses.some((h) => !EXECUTORS.includes(h)))) {
     bad(`harnesses accepts ${EXECUTORS.join(", ")}.`, "harnesses");
   }
   if (config.never !== undefined && (!Array.isArray(config.never) || !config.never.every(validRule))) {
     bad('never accepts "executor" or "executor:model-glob", such as "cursor:claude-*".', "never");
   }
+  if (config.notes !== undefined && typeof config.notes !== "boolean") bad("notes accepts true or false.", "notes");
   const defaults = config.defaults ?? {};
   if (typeof defaults !== "object" || Array.isArray(defaults)) bad("defaults must be an object.", "defaults");
   for (const [key, value] of Object.entries(defaults)) {
@@ -104,6 +105,11 @@ export function loadConfig(repo, env = process.env) {
   if (never.length) {
     config.never = never;
     sources.never = global?.never?.length && local?.never?.length ? "global+repo" : global?.never?.length ? "global" : "repo";
+  }
+  // The notes board is on by default, and either file can turn it off.
+  if (global?.notes === false || local?.notes === false) {
+    config.notes = false;
+    sources.notes = global?.notes === false && local?.notes === false ? "global+repo" : global?.notes === false ? "global" : "repo";
   }
   const defaults = {};
   for (const key of ACTIVITIES) {

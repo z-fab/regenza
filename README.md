@@ -93,6 +93,7 @@ If something changes in your main checkout inside the task's scope, Regenza bloc
 | A review of a delegated change | Another model reads the diff and reports findings, which your agent checks in the code. |
 | A second opinion | One model or a panel of up to three answers a question without editing code. It can also look at screenshots. |
 | Tests the executor does not write | You or your agent write them first, visible or hidden. How well hidden tests stay hidden depends on each executor's sandbox: see the [limits](skills/regenza/references/contract.md#limits). |
+| Learning from mistakes | Notes about the repository: a mistake found once becomes a scenario that later plans, executors and reviewers check. Your agent decides what to keep, and you can turn it off. |
 | Best-of-n | Two or three models do the same task and you pick one. It costs two to three times the usage. |
 
 ## An example
@@ -146,7 +147,7 @@ State and logs are in `~/.local/share/regenza/state`, and worktrees in `~/.local
 
 ## Documentation
 
-The agent reads the [skill](skills/regenza/SKILL.md). Details are in the references: [contract](skills/regenza/references/contract.md), [review and ask](skills/regenza/references/review.md), [config](skills/regenza/references/config.md), [best-of-n](skills/regenza/references/best-of-n.md), [property testing](skills/regenza/references/property-testing.md) and [error codes](skills/regenza/references/errors.md).
+The agent reads the [skill](skills/regenza/SKILL.md). Details are in the references: [contract](skills/regenza/references/contract.md), [review and ask](skills/regenza/references/review.md), [config](skills/regenza/references/config.md), [notes](skills/regenza/references/notes.md), [best-of-n](skills/regenza/references/best-of-n.md), [property testing](skills/regenza/references/property-testing.md) and [error codes](skills/regenza/references/errors.md).
 
 ## Development
 

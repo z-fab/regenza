@@ -10,6 +10,7 @@ import { repoTop } from "./git.mjs";
 import { cancel } from "./group.mjs";
 import { settle, summarize } from "./jobs.mjs";
 import { suggestDecizo } from "./decizo.mjs";
+import { notes } from "./notes.mjs";
 import { commandsFor, complete, errorResult, fail } from "./output.mjs";
 import { amend, plan } from "./plan.mjs";
 import { stopActive } from "./process.mjs";
@@ -67,6 +68,7 @@ const HELP = {
   ask: "ask [--repo <repo>] [--base <ref>] [--panel e:m,e:m[,e:m] | --executor <e> [--model <m>]] [--effort e] --question <file|-> [--out <file; directory for a panel>] [--check] [--timeout-sec 1800] [--job <id>] [--retry-on-timeout] [--attach ...] [--only-attachments]  Without --executor or --panel, uses the ask default from the config. --check validates without running. Inside Claude Code, Claude comes back as handoff.prompt_file. A change in the main checkout during the consultation is listed in main_changes.",
   finish: "finish --run <id> [--accepted yes|no] [--notes <text>] [--ack <ack_hash>] [--cleanup]  Records the acceptance or rejection; the rejection note goes to the executor in the next run --run. Accepting a best-of-n candidate refuses the others. Acceptance requires --ack when the main checkout changed outside the scope (main_changes). After deliver, --cleanup removes the worktree and the branch in the same step.",
   deliver: "deliver --repo <repo> --run <id> [--yes [--setup-after-patch]]  Only for an accepted run. Checks the accepted patch on the current HEAD in a disposable worktree (it applies cleanly and passes the acceptance criteria, after the plan setup.command) and applies it to the main checkout, without commit or stage; the coordinator commits when the user approves. Without --yes it only lists the files; with --yes it applies them, which the approval of the plan covers. --setup-after-patch runs setup.command after the patch, which executes the executor's code outside the sandbox: only with the user's approval of the files that control it.",
+  notes: 'notes [--repo <repo>] [--list [--path <path>]... | --add <file|-> [--replace n1,n2] | --drop n1,n2]  The notes board of the repository, which plan, the executors and the reviewers read. --add takes JSON, on stdin with -: {"text":"what was learned","test":"scenario that later work should check, or null","paths":["src/"],"run":"<run it came from>"}; only text is required, and without paths the note is about the whole repository. --replace takes out the notes that the new one joins or shortens.',
   cleanup: "cleanup --repo <repo> (--list | --merged --yes | --run <id> --yes [--discard] [--delete-branch])  A run that was delivered (and is still in the main checkout or committed), refused or has no diff is removed without --discard; one accepted but not delivered, or with a diff, a staged change or a commit of its own, requires --discard.",
 };
 
@@ -115,6 +117,7 @@ async function main() {
     // --check only validates: it opens no job (the --job id stays free for the real consultation).
     else if (cmd === "ask") result = opts.check === true ? await askOrPanel(opts) : await observe(stateRoot(), cmd, opts, dispatcherStamp, askOrPanel);
     else if (cmd === "cleanup") result = cleanup(opts);
+    else if (cmd === "notes") result = notes(opts);
     else if (cmd === "status") result = status(opts);
     else {
       fail("unknown_command", `Unknown command: ${cmd}. Run help to see the list.`, { command: cmd });

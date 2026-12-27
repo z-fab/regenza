@@ -34,6 +34,7 @@ Everything is optional.
 
 - `harnesses`: the only executors allowed.
 - `never`: `executor` or `executor:model-glob`, with `*` and `?`. A model glob does not match a call without `model`, because the CLI's default is unknown.
+- `notes`: `false` turns off the [notes board](notes.md): no notes are sent, asked for or saved. If either file has `false`, it is off.
 - `defaults`: `executor` or `executor:model` for `implement` and `review`; one to three of them for `ask`.
 
 `harnesses` and `never` apply to `plan`, `review` and `ask`. A forbidden choice stops with `executor_forbidden`.

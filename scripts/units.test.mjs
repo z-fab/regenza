@@ -86,7 +86,7 @@ test("parseReport takes the last valid report, with text and other objects aroun
 
 test("schemaErrors checks type, required, enum, item and unexpected field of the review schema", () => {
   const schema = path.join(here, "..", "schemas", "review-report.schema.json");
-  const good = { summary: "s", findings: [], diff_read: true, files_reviewed: ["a"], limitations: [], supplemental_sha256: null, resolutions: [] };
+  const good = { summary: "s", findings: [], diff_read: true, files_reviewed: ["a"], limitations: [], supplemental_sha256: null, resolutions: [], notes: [], stale_notes: [] };
   assert.deepEqual(schemaErrorsFromFile(schema, good), []);
   const bad = { ...good, findings: [{ severity: "grave", file: "a", line: 1.5, summary: "x", failure_scenario: "y", extra: 1 }], diff_read: "yes" };
   delete bad.resolutions;

@@ -157,6 +157,16 @@ Every command prints one JSON object to stdout.
 | `discard_required` | Read `message` and `state`: something in the worktree would be lost. Show it. Discard only with the user's ok. |
 | `branch_unmerged` | Show the commits of `branch`. Discard only with the user's ok. |
 
+## Notes
+
+| Code | What to do |
+| --- | --- |
+| `notes_disabled` | The config has `notes: false`. Tell the user: turning it on is up to them. |
+| `notes_unreadable` | The board in `path` is damaged. Show it to the user before fixing or removing it. |
+| `note_not_found` | Read the board with `notes --list` and use the ids it shows. |
+| `note_refused` | `reason: "secret"`: take the key, token or password out. `reason: "hidden_test"`: describe the behavior without citing the test. |
+| `note_exists` | Nothing to do: the board already has it, in `note`. |
+
 ## Environment
 
 | Code | What to do |
@@ -187,5 +197,6 @@ They come in `warnings` and do not change the result.
 - `provider_from_repo`: the executor came from the repository's `.regenza.json` and there is no global config. Confirm the provider with the user, or run `init`.
 - `effort_assumed`: without `effort`, the model runs at `medium`, as `choice.effective_model` shows.
 - `effort_ignored`: the `effort` has no effect on this model.
+- `notes_large`: the board has more than fits in one prompt. Read it with `notes --list`, then join, shorten or drop notes.
 - `review_independence`: the reviewer is not from another known family.
 - `review_paths_omitted`: the reviewer saw `paths` only in the diff. Read them yourself.

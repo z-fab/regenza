@@ -8,9 +8,10 @@ import { guardFailed, guardMessage, guardStatus } from "./guard.mjs";
 import { agentCall, blockedRun, independenceProblem, independenceWarning, isAgentConfig, stopRun } from "./lifecycle.mjs";
 import { CLAUDE_MODELS } from "./limits.mjs";
 import { familyOf, independence } from "./models.mjs";
+import { notesOn, reviewNotes, suggested } from "./notes.mjs";
 import { fail, MESSAGES, next, quote, step } from "./output.mjs";
 import { onExit } from "./process.mjs";
-import { REVIEW_SCHEMA } from "./prompt.mjs";
+import { REVIEW_SCHEMA, schemaFor } from "./prompt.mjs";
 import { activitySpec, copyAttachments, readOnlyHint, runReadOnly, visualOnly, warnRepoDefault } from "./readonly.mjs";
 import { parseReport, schemaErrorsFromFile } from "./report.mjs";
 import { dropBox, ensureDir, hash, openBoxes, readRun, repoKey, stateRoot, updateRun } from "./state.mjs";
@@ -239,6 +240,7 @@ async function reviewRun(opts) {
     } else if (agentTool) {
       fs.writeFileSync(patch, diff.data);
     }
+    const notes = reviewNotes(run);
     const prompt = [
       `You are reviewing a change made by another agent. ${readOnlyHint(spec.executor)} Use the diff given below, without running git diff.`,
       agentTool ? `The complete diff is in ${patch}. For context, read the files in ${copy}, without editing anything.` : "",
@@ -262,11 +264,13 @@ async function reviewRun(opts) {
       `Diff against ${previous?.tree || run.base_sha}:`,
       diff.text,
       supplemental ? `Truncated or binary diff. Read the complete diff in ${patch} and examine the affected content. Two markers interrupt the text. Concatenate the halves of the SHA256 receipt from the [REGENZA 1] and [REGENZA 2] lines into supplemental_sha256. Declare coverage only if you could analyze the content, binaries included. If you cannot verify it, use null and record the limitation.` : "Use supplemental_sha256 null.",
+      notes.known,
       "Changed paths: " + JSON.stringify(previous ? diff.changed : current.paths),
       "Declare diff_read (boolean), files_reviewed (list of the exact paths actually reviewed) and limitations (list of parts of the change you could not read, empty if none). This review is read-only: not running the code or the tests is expected and is not a limitation. Put what is worth trying in summary.",
       "",
       "Answer with a JSON object that follows the schema: summary and findings (severity high|medium|low, file, line or null, summary, failure_scenario). Without findings, leave findings empty.",
-      agentTool ? `Answer only with the JSON object, with exactly the fields summary, findings, diff_read, files_reviewed, limitations, supplemental_sha256 and resolutions (schema in ${REVIEW_SCHEMA}).` : "",
+      notes.ask,
+      agentTool ? `Answer only with the JSON object, with exactly the fields summary, findings, diff_read, files_reviewed, limitations, supplemental_sha256${notes.ask ? "," : " and"} resolutions${notes.ask ? ", notes and stale_notes" : ""} (schema in ${schemaFor(repo, REVIEW_SCHEMA)}).` : "",
     ].filter((line) => line !== "").join("\n");
     if (agentTool) {
       const promptFile = path.join(box, "prompt.md");
@@ -277,7 +281,7 @@ async function reviewRun(opts) {
         next_action: next(`review --run ${run.id} --record ${quote(out)}${spec.model ? ` --model ${spec.model}` : ""} --diff-hash ${before}`,
           `${agentCall("regenza:review", spec.model, promptFile)} Store the JSON it returns in ${out} and record it with this command.`) } };
     }
-    outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental ? box : null, prompt, schema: REVIEW_SCHEMA, images }, {
+    outcome = await runReadOnly({ ...spec, observe: opts, reviewDir: supplemental ? box : null, prompt, schema: schemaFor(repo, REVIEW_SCHEMA), images }, {
       cwd: copy, logBase, timeoutSec: Number(opts["timeout-sec"]) || 1800,
     });
   } finally {
@@ -304,6 +308,9 @@ const omittedWarning = (omitted) => (omitted?.length ? { warnings: [{ code: "rev
 function storeReview(repo, run, { label, spec, before, tree, paths, report, coverage, previous, raw, omitted }) {
   const file = path.join(repoKey(repo).dir, "reviews", label + ".json");
   let entry;
+  // The notes stay in the entry of the review: the report has only the review.
+  const learned = report && notesOn(repo) ? suggested(report) : {};
+  if (report) ["notes", "stale_notes"].forEach((key) => delete report[key]);
   const saved = saveReview(repo, run, (reviews) => {
     if (report) {
       report.findings.forEach((item, i) => { item.id = "R" + (reviews.length + 1) + "-" + (i + 1); });
@@ -318,7 +325,7 @@ function storeReview(repo, run, { label, spec, before, tree, paths, report, cove
       plan_id: run.plan_id, base_sha: run.base_sha, tree, paths, report_hash: hash(report),
       coverage, valid: coverage.status === "complete", family: spec.family, ...(spec.presumed ? { presumed_family: true } : {}),
       independence: spec.independence ?? independence(run, spec), executor: spec.executor, model: spec.model, effective_model: spec.effective_model ?? null, effort: spec.effort,
-      ...(spec.via ? { via: spec.via } : {}), diff_hash: before, file, findings: report?.findings?.length ?? null, at: new Date().toISOString() };
+      ...(spec.via ? { via: spec.via } : {}), diff_hash: before, file, findings: report?.findings?.length ?? null, ...(Object.keys(learned).length ? { learned } : {}), at: new Date().toISOString() };
     return { verdict: null, reviews: [...reviews, entry] };
   });
   if (!saved) return stopRun("review_invalidated", step.review(run.id));
@@ -357,7 +364,8 @@ function recordReview(opts, repo, run) {
   } catch (error) {
     return stopRun("invalid_review", recordNext(run, opts, "Store only the review JSON in the file and repeat."), undefined, `Unreadable JSON: ${error.message}`);
   }
-  const errors = schemaErrorsFromFile(REVIEW_SCHEMA, report);
+  // A review from before the notes, or with bad ones, is still a review: storeReview keeps only the good notes.
+  const errors = schemaErrorsFromFile(REVIEW_SCHEMA, report && typeof report === "object" && !Array.isArray(report) ? { ...report, notes: [], stale_notes: [] } : report);
   if (errors.length) {
     return { code: 8, body: { error: "invalid_review", errors: errors.slice(0, 20), next_action: recordNext(run, opts, `Ask the subagent for the JSON in the schema ${REVIEW_SCHEMA} and repeat.`) } };
   }

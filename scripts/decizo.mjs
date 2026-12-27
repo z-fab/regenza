@@ -24,6 +24,24 @@ function deliveredFiles(repo, card, task, runsFor) {
     touched: differing(repo, Object.fromEntries(open.map((file) => [file, content[file]]))) };
 }
 
+// The file of a card, or null. A link that leads somewhere else does not count.
+function cardFile(repo, card) {
+  if (!card || !/^[a-z0-9][a-z0-9-]*$/.test(card)) return null;
+  const file = path.join(repo, ".decizo", "cards", card, card + ".md");
+  return fs.existsSync(file) && fs.realpathSync(file) === path.join(fs.realpathSync(repo), ".decizo", "cards", card, card + ".md") && fs.statSync(file).isFile() ? file : null;
+}
+
+// A note saved on the board may also belong to the card of the task: only the command, never the writing.
+export function suggestNote(run, note) {
+  try {
+    const card = run && [run.task_key, run.id].find((id) => cardFile(run.repo, id));
+    const text = note.text + (note.test ? ` Test: ${note.test}` : "");
+    return card ? { decizo: { card, suggested_command: `decizo note ${card} ${quoted(text)}`, message: "Optional: only if the note also helps who reads the card." } } : {};
+  } catch {
+    return {};
+  }
+}
+
 // Read-only hints. Never run commands from the checkout, move cards or change the run result
 // when Decizo is not installed or the record is unreadable.
 export async function suggestDecizo(task, result, runsFor, finishing = false, delivered = false) {
@@ -31,9 +49,8 @@ export async function suggestDecizo(task, result, runsFor, finishing = false, de
   try {
     const repo = task.repo;
     for (const card of new Set([task.task_key, task.id])) {
-      if (!card || !/^[a-z0-9][a-z0-9-]*$/.test(card)) continue;
-      const file = path.join(repo, ".decizo", "cards", card, card + ".md");
-      if (!fs.existsSync(file) || fs.realpathSync(file) !== path.join(fs.realpathSync(repo), ".decizo", "cards", card, card + ".md") || !fs.statSync(file).isFile()) continue;
+      const file = cardFile(repo, card);
+      if (!file) continue;
       const header = fs.readFileSync(file, "utf8").split(/^---\s*$/m)[1] || "";
       const status = /^status:[ \t]*"?(ready|building)"?[ \t]*$/m.exec(header)?.[1];
       if (!status || (!finishing && status !== "ready")) return;

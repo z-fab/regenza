@@ -180,6 +180,16 @@ export function redact(run, text) {
   return out;
 }
 
+// True if a text names a hidden test of the run or repeats a line of it. A file that can no longer be read is
+// checked only by its names.
+export function showsHidden(run, text) {
+  const names = [...new Set(hiddenOf(run).flatMap((item) => item.names))].filter(distinctive);
+  if (names.some((name) => new RegExp(`(^|[^A-Za-z0-9_-])${escapeRe(name)}(?![A-Za-z0-9_-])`, "i").test(text))) return true;
+  return hiddenOf(run).some((item) => {
+    try { return redact({ ...run, tests: { ...run.tests, hidden: [item] } }, text) !== text; } catch { return false; }
+  });
+}
+
 // Failed criteria, as the executor may see them. With hidden tests, only the output of the repeat run
 // without them (check.visible) is sent; without that, only the criterion name.
 export function feedbackChecks(run, checks) {

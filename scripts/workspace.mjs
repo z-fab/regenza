@@ -91,7 +91,7 @@ export function assertSymlinkSource(top, rel) {
 // checkout's node_modules, except the tool cache directories (.astro, .vite...), which stay local. That way
 // the build writes its cache inside the worktree, where the verify sandbox allows it, and not in the main
 // checkout through the link.
-const LINK_CACHES = new Set([".astro", ".vite", ".vitest", ".cache", ".turbo", ".svelte-kit", ".next", ".nuxt", ".parcel-cache", ".tmp"]);
+const LINK_CACHES = new Set([".astro", ".vite", ".vite-temp", ".vitest", ".vitest-cache", ".cache", ".turbo", ".svelte-kit", ".next", ".nuxt", ".parcel-cache", ".tmp"]);
 export const layeredLink = (rel) => path.basename(rel) === "node_modules";
 
 export function makeLayeredLink(source, dest) {

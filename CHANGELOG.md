@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 — 2026-12-27
+
+### Added
+- A notes board for each repository, with what earlier work taught. A note can have a scenario to test, so that a mistake found once is checked in later work: `plan` shows it to become a criterion, the executor answers if it tested it, and the reviewer looks for it in the change.
+- `notes` lists, saves, joins and drops notes. Executors, reviewers and consulted models only suggest them. The coordinator decides what to keep, keeps the board small and tells the user.
+- `finish --accepted yes` returns what the executor could not do or check (`blockers`). It was asked for and never shown.
+- `"notes": false` in the config, or in the `.regenza.json` of a repository, turns the board off.
+
+### Fixed
+- Acceptance criteria that run Vitest or Vite no longer fail with `EPERM` on `node_modules/.vite-temp`, nor stop with `link_changed` on `.vitest-cache`, when `setup.symlink` links `node_modules`.
+
 ## 2.0.0 — 2026-12-26
 
 ### Changed

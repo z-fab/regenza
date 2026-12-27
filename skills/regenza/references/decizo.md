@@ -5,6 +5,7 @@ Regenza works without the decizo plugin and never imports it. When the repositor
 - Card in `ready`: the command to record the start, with the user's approval in their own words. It appears in `plan`, in `run` and when you accept.
 - Card in `building`: in `finish --accepted yes`, `decizo brief <card>` and a reminder to deliver. In `deliver --yes`, the command to move the card to review, with the files that the runs of the card delivered.
 - Card on hold: a reminder to check the user's decision before going on.
+- Note saved with the `run` of a card: in `notes --add`, the command to add it to the card too, if it helps who reads the card.
 
 Regenza never moves a card: you do, in the same turn as `deliver`, without asking. When every task of the card is finished, write the proofs in its Plan and run the command that `deliver` returned: `decizo move <card> review --ref checkout --file <path> --note "<what was delivered>"`. Add one `--file` for each file of the card that you changed outside Regenza. Waiting for the user to try it, or to allow the commit, push or deploy, is what review is for. What you could not prove stays unchecked, and you say so. If the card still has tasks or other open runs, mark what is done and go on. Only the user approves `done`.
 

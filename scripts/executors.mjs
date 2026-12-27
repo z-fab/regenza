@@ -8,8 +8,8 @@ import { runGit } from "./git.mjs";
 import { detectAuth, detectLimit } from "./limits.mjs";
 import { cliModel, EXECUTORS, familyOf, LEVELS, validModel } from "./models.mjs";
 import { fail, next } from "./output.mjs";
-import { loadRole, promptFor, REPORT_SCHEMA } from "./prompt.mjs";
-import { ensureDir, repoKey, scratchRoot, stateRoot } from "./state.mjs";
+import { loadRole, promptFor, REPORT_SCHEMA, schemaFor } from "./prompt.mjs";
+import { ensureDir, readText, repoKey, scratchRoot, stateRoot } from "./state.mjs";
 
 // The executor CLIs: binaries, commands, outputs, session and sandbox test.
 
@@ -273,6 +273,22 @@ export function agyOutcome(stdout) {
   return outcome;
 }
 
+// The final answer in the output of a CLI. Codex writes it to a file of its own.
+export function answerFrom(executor, stdout, lastFile) {
+  if (executor === "codex") return readText(lastFile).trim();
+  if (executor === "antigravity") return String(agyOutcome(stdout)?.response || "").trim();
+  if (executor === "claude") {
+    const outcome = claudeOutcome(stdout);
+    if (outcome?.structured_output) return JSON.stringify(outcome.structured_output);
+    return String(outcome?.result || "").trim();
+  }
+  try {
+    return String(JSON.parse(stdout).result || "").trim();
+  } catch {
+    return "";
+  }
+}
+
 // Model the CLI said it used: one id, or null. For Claude it is the only model in modelUsage; for the
 // others, the last one in the events (JSONL from codex and agy, single JSON from cursor).
 export function effectiveModel(executor, stdout) {
@@ -304,6 +320,7 @@ export function sessionLost(text) {
 
 export function commandFor(run, session = sessionToResume(run)) {
   const prompt = promptFor(run);
+  const schema = schemaFor(run.repo, REPORT_SCHEMA);
   if (run.executor === "codex") {
     const bin = codexBin();
     if (!bin) return { missing: "codex" };
@@ -321,7 +338,7 @@ export function commandFor(run, session = sessionToResume(run)) {
         ...(run.model ? ["-m", run.model] : []),
         ...(run.effort ? ["-c", `model_reasoning_effort="${run.effort}"`] : []),
         "--output-schema",
-        REPORT_SCHEMA,
+        schema,
         "-o",
         path.join(path.dirname(run.log_stdout), `${run.id}.last.txt`),
         // The options go before the resume subcommand, which does not accept all of them.
@@ -343,7 +360,7 @@ export function commandFor(run, session = sessionToResume(run)) {
         model: run.model,
         effort: run.effort,
         mode: "acceptEdits",
-        schema: REPORT_SCHEMA,
+        schema,
         appendSystem: loadRole("build"),
         addDirs: run.context_dir ? [run.context_dir] : [],
         // The repository state holds the hidden tests, the plans and the criteria output; the root of the
@@ -371,7 +388,7 @@ export function commandFor(run, session = sessionToResume(run)) {
         "stream-json",
         "--disable-slash-commands",
         "--json-schema",
-        REPORT_SCHEMA,
+        schema,
         ...(run.context_dir ? ["--add-dir", run.context_dir] : []),
         ...(session ? ["--conversation", session] : []),
       ],

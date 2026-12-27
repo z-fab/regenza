@@ -3,7 +3,7 @@
   "title": "ReviewReport",
   "type": "object",
   "additionalProperties": false,
-  "required": ["summary", "findings", "diff_read", "files_reviewed", "limitations", "supplemental_sha256", "resolutions"],
+  "required": ["summary", "findings", "diff_read", "files_reviewed", "limitations", "supplemental_sha256", "resolutions", "notes", "stale_notes"],
   "properties": {
     "summary": { "type": "string" },
     "diff_read": { "type": "boolean" },
@@ -35,6 +35,54 @@
           "line": { "type": ["integer", "null"] },
           "summary": { "type": "string" },
           "failure_scenario": { "type": "string" }
+        }
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "test",
+          "paths"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "test": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "stale_notes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       }
     }

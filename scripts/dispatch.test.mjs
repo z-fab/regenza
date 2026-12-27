@@ -1295,7 +1295,9 @@ test("setup.symlink links an ignored directory, stays out of the diff and of unc
   // The main checkout's Astro cache does not enter the worktree; the build writes its own, inside the sandbox.
   fs.mkdirSync(path.join(repo, "node_modules", ".astro"));
   fs.writeFileSync(path.join(repo, "node_modules", ".astro", "data-store.json"), "main\n");
-  const writeCache = [process.execPath, "-e", "const fs=require('fs');fs.mkdirSync('node_modules/.astro',{recursive:true});fs.writeFileSync('node_modules/.astro/data-store.json','worktree')"];
+  // Vite and Vitest write the config they load here.
+  fs.mkdirSync(path.join(repo, "node_modules", ".vite-temp"));
+  const writeCache = [process.execPath, "-e", "const fs=require('fs');for(const d of ['.astro','.vite-temp','.vitest-cache']){fs.mkdirSync('node_modules/'+d,{recursive:true});fs.writeFileSync('node_modules/'+d+'/data-store.json','worktree')}"];
   // The criterion fails if it finds what the executor left in the cache: verify empties the caches first.
   const noPlanted = [process.execPath, "-e", "process.exit(require('fs').existsSync('node_modules/.vite/deps/planted.js')?1:0)"];
   const prepared = prepare(repo, task(repo, { id: "sym-run", executor: "claude", model: "sonnet", setup: { symlink: ["node_modules"] }, acceptance: [writeCache, noPlanted] }));
@@ -1315,6 +1317,7 @@ test("setup.symlink links an ignored directory, stays out of the diff and of unc
   assert(verified.status === 0, JSON.stringify(verified.body));
   assert(!fs.existsSync(path.join(nm, ".astro")), "the criteria wrote their cache outside the copy");
   assert(!fs.existsSync(path.join(nm, ".vite")), "the cache left by the executor is gone before the criteria");
+  strict.deepEqual(fs.readdirSync(path.join(repo, "node_modules", ".vite-temp")), [], "the criteria wrote in the main checkout");
   assert(fs.readFileSync(path.join(repo, "node_modules", ".astro", "data-store.json"), "utf8") === "main\n", "main checkout cache intact");
   assert(decide(["--repo", repo, "--run", "sym-run", "--accepted", "yes"]).status === 0);
   // deliver checks in a disposable worktree with the same layered node_modules, and the link does not enter the patch.
@@ -1348,7 +1351,7 @@ test("--help works in every subcommand", () => {
   const help = run(["review", "--help"]);
   assert(help.status === 0 && /--only-attachments/.test(help.body.usage), JSON.stringify(help.body));
   const commands = Object.keys(run(["help"]).body.commands).sort();
-  strict.deepEqual(commands, ["amend", "ask", "cancel", "cleanup", "deliver", "doctor", "finish", "init", "plan", "review", "run", "status", "verify", "wait"]);
+  strict.deepEqual(commands, ["amend", "ask", "cancel", "cleanup", "deliver", "doctor", "finish", "init", "notes", "plan", "review", "run", "status", "verify", "wait"]);
   for (const command of commands) assert(run([command, "--help"]).body.usage, command);
   // The list above covers the removed commands; "models", "prepares" and "collects" are also plain English words.
   assert(!/probe|--(models|verdict|resume|prepare|collect)|note-write|--shot|text-only|retry-quota|inplace|merge-check|guard-|tolerat|--copy|extend|supervise/.test(JSON.stringify(run(["help"]).body)), "HELP with a removed command");

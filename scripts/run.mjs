@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCriteria } from "./acceptance.mjs";
 import {
-  agyOutcome, canaryNext, claudeOutcome, commandFor, effectiveModel, errorEvents, insideClaudeCode, sessionIdFrom, sessionLost,
+  agyOutcome, answerFrom, canaryNext, claudeOutcome, commandFor, effectiveModel, errorEvents, insideClaudeCode, sessionIdFrom, sessionLost,
   sessionToResume
 } from "./executors.mjs";
 import { gitOk, repoTop, runGit } from "./git.mjs";
@@ -15,6 +15,7 @@ import { finishJob, settle } from "./jobs.mjs";
 import { suggestDecizo } from "./decizo.mjs";
 import { agentConfigChanges, agentConfigOnDisk, blockedRun, budget, handoffNext, interruptedRun, nextAction, retryNext, retrySteps, runningState, stopRun, unusableRun } from "./lifecycle.mjs";
 import { blockingPool, detectAuth, detectLimit, markLimited, modelFailure } from "./limits.mjs";
+import { learnedFrom, mergeLearned, notesOn } from "./notes.mjs";
 import { complete, errorResult, fail, next, step } from "./output.mjs";
 import { readPlan } from "./plan.mjs";
 import { active, phase, runBounded, supervising } from "./process.mjs";
@@ -182,7 +183,7 @@ function handoffPrompt(run, file) {
     `Model: ${run.model || "default"}${run.effort ? ` (effort ${run.effort})` : ""}.`,
     "Do not commit: the coordinator checks and integrates the diff.",
     "",
-    promptFor({ ...run, executor: "claude" }).replace("End with a JSON object that follows the requested schema.", "End with a summary of what changed and what you ran."),
+    promptFor({ ...run, executor: "claude" }, { handoff: true }),
     "",
     `(Prompt stored in ${file}.)`,
   ].join("\n");
@@ -371,8 +372,12 @@ function finishExecution(repo, run, result) {
     termination = "guard_failed";
     code = 5;
   }
+  // What the executor learned and what blocked it. A report that cannot be read has nothing, and the run goes on.
+  const answer = result.code === 0 && !result.timedOut && notesOn(repo) ? answerFrom(run.executor, stdout, path.join(path.dirname(run.log_stdout), `${run.id}.last.txt`)) : "";
+  const learned = mergeLearned(run.learned, learnedFrom(answer));
   const saved = writeRun(repo, {
     ...run,
+    learned,
     status,
     termination,
     exec_status: guardOk ? undefined : run.exec_status,

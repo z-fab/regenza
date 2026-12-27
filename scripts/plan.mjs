@@ -11,6 +11,7 @@ import { dirtySplit } from "./guard.mjs";
 import { loadTask } from "./input.mjs";
 import { blockedRun, budget, stopRun, weakProof } from "./lifecycle.mjs";
 import { cliModel, effortWarnings } from "./models.mjs";
+import { planNotes } from "./notes.mjs";
 import { fail, next, quote, step } from "./output.mjs";
 import { ensureDir, hash, readRun, repoKey, runsFor, validId, withLock, writeRun } from "./state.mjs";
 import { jobActive, jobsFor } from "./supervisor.mjs";
@@ -127,7 +128,7 @@ export function plan(opts) {
   const choice = candidates ? { candidates: choices.map((item, i) => ({ run: contract.candidates[i].id, ...describe(item) })), review_required } : { ...describe(choices[0]), review_required };
   const why = !followed || followed.shown.approval_needed.length ? "Only after the user approves this plan in the chat."
     : "Run it now: the request of the user covers it, because the scope, the criteria and the model are those they approved. Tell them what is in follows.user_changes.";
-  return { code: 0, body: { plan: contract, plan_id: id, ...(followed ? { follows: followed.shown } : {}), choice, ...quota, ...outside, ...contextSummary, ...(warnings.length ? { warnings } : {}), ...(stale ? { stale_worktrees: stale } : {}), next_action: next(`run --approved ${id}`, why) } };
+  return { code: 0, body: { plan: contract, plan_id: id, ...(followed ? { follows: followed.shown } : {}), choice, ...quota, ...outside, ...contextSummary, ...planNotes(repo, task.allowed_paths), ...(warnings.length ? { warnings } : {}), ...(stale ? { stale_worktrees: stale } : {}), next_action: next(`run --approved ${id}`, why) } };
 }
 
 // Open runs of the repository (not cleaned, delivered or refused), including those the supervisor is

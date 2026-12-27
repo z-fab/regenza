@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfig, repoDefaultWarning } from "./config.mjs";
-import { agyOutcome, canaryNext, chooseSpec, claudeOutcome, effectiveModel, errorEvents, readOnlyCommand } from "./executors.mjs";
+import { agyOutcome, answerFrom, canaryNext, chooseSpec, claudeOutcome, effectiveModel, errorEvents, readOnlyCommand } from "./executors.mjs";
 import { readInput } from "./input.mjs";
 import { blockingPool, detectAuth, detectLimit, markLimited, modelFailure } from "./limits.mjs";
 import { fail, next } from "./output.mjs";
@@ -11,21 +11,6 @@ import { ensureDir, readText, repoKey } from "./state.mjs";
 import { secretAttachment } from "./workspace.mjs";
 
 // Read-only rounds, used by review and ask.
-
-function answerFrom(executor, stdout, lastFile) {
-  if (executor === "codex") return readText(lastFile).trim();
-  if (executor === "antigravity") return String(agyOutcome(stdout)?.response || "").trim();
-  if (executor === "claude") {
-    const outcome = claudeOutcome(stdout);
-    if (outcome?.structured_output) return JSON.stringify(outcome.structured_output);
-    return String(outcome?.result || "").trim();
-  }
-  try {
-    return String(JSON.parse(stdout).result || "").trim();
-  } catch {
-    return "";
-  }
-}
 
 // `dest` is a new directory made by Regenza: a copy never lands on something that was already there.
 export function copyAttachments(list, dest) {

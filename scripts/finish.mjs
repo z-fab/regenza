@@ -4,6 +4,7 @@ import { repoTop } from "./git.mjs";
 import { groupProblem, refuseSiblings } from "./group.mjs";
 import { ackRequired, guardStatus } from "./guard.mjs";
 import { AFTER_DELIVERY, blockedRun, independenceWarning, interruptedRun, pending, retrySteps, runningState, saveRunSnapshot, stopRun } from "./lifecycle.mjs";
+import { notesToJudge } from "./notes.mjs";
 import { fail, step } from "./output.mjs";
 import { readRun, withLock } from "./state.mjs";
 import { verify } from "./verify.mjs";
@@ -35,6 +36,7 @@ export function finish(opts) {
   if (opts.accepted === "yes" && result.body) {
     const run = readRun(repoTop(opts.repo || process.cwd()), opts.run);
     const warning = run.verdict?.accepted && independenceWarning(run);
+    if (result.code === 0) Object.assign(result.body, notesToJudge(run));
     if (warning) result.body.warnings = [...(result.body.warnings || []), warning];
   }
   return result;

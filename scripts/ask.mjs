@@ -8,6 +8,7 @@ import { gitEnv, gitOk, repoTop, runGit } from "./git.mjs";
 import { porcelain, snapshot, snapshotDiff } from "./guard.mjs";
 import { assertFlag, readInput } from "./input.mjs";
 import { agentCall } from "./lifecycle.mjs";
+import { ASK_NOTES, notesOn, splitAnswer } from "./notes.mjs";
 import { complete, errorResult, fail } from "./output.mjs";
 import { onExit } from "./process.mjs";
 import { activitySpec, copyAttachments, readOnlyHint, runReadOnly, visualOnly, warnRepoDefault } from "./readonly.mjs";
@@ -125,6 +126,7 @@ async function ask(opts, { top, base } = askContext(opts), sharedQuestion, panel
   const dir = repoKey(top).dir;
   if (!question) fail("invalid_arguments", "Empty question.", { flag: "--question" });
   const agentTool = spec.executor === "claude" && insideClaudeCode();
+  const noted = notesOn(top);
   if (opts.check === true) {
     return { code: 0, body: { check: true, entries: [{ executor: spec.executor, model: spec.model, effort: spec.effort, family: spec.family, via: agentTool ? "agent_tool" : "cli" }],
       base, message: "The combination is valid. Run the same command without --check." } };
@@ -141,6 +143,7 @@ async function ask(opts, { top, base } = askContext(opts), sharedQuestion, panel
       `Answer the question below about the repository at ${top}. ${readOnlyHint("claude")}`,
       pinned,
       "Be direct: say what you recommend and why, the risks, and what would change your mind. If you disagree with the premise, say so. Answer in the language of the question.",
+      noted ? "At the end, under \"Notes\", say what you found that the next agent in this repository should know, if anything." : "",
       images.length ? `Attached images, read each one:\n${images.map((image) => `- ${image}`).join("\n")}` : "",
     ].filter(Boolean).join("\n") + "\n\n" + question;
     const handoff = claudeHandoff(spec, prompt);
@@ -160,6 +163,7 @@ async function ask(opts, { top, base } = askContext(opts), sharedQuestion, panel
     const prompt = [
       `Answer the question below about this repository. ${readOnlyHint(spec.executor)}`,
       "Be direct: say what you recommend and why, the risks, and what would change your mind. If you disagree with the premise, say so. Answer in the language of the question.",
+      noted ? ASK_NOTES : "",
       images.length ? `Attached images, read each one:\n${images.map((image) => `- ${image}`).join("\n")}` : "",
       "",
       question,
@@ -168,14 +172,16 @@ async function ask(opts, { top, base } = askContext(opts), sharedQuestion, panel
       cwd: wt, logBase: path.join(dir, "logs", label), timeoutSec: Number(opts["timeout-sec"]) || 1800,
     });
     if (outcome.code !== 0) return outcome;
+    const { answer, notes } = noted ? splitAnswer(outcome.answer) : outcome;
     const out = opts.out ? path.resolve(opts.out) : path.join(dir, "asks", `${label}.md`);
     ensureDir(path.dirname(out));
-    writeAnswer(out, `# ${spec.executor} ${spec.model || "default"} (${spec.effort || "default"})\n\n${outcome.answer}\n`);
+    writeAnswer(out, `# ${spec.executor} ${spec.model || "default"} (${spec.effort || "default"})\n\n${answer}\n`);
     // The consultation runs in a disposable worktree and has no scope: what changed in the main checkout
     // during it is only listed.
     const main = snapshotDiff(before, snapshot(top));
     const changes = [...main.paths, ...(main.head_changed ? ["HEAD"] : []), ...(main.branch_changed ? ["branch"] : [])];
     return { code: 0, body: { answer_ok: true, answer_file: out, executor: spec.executor, model: spec.model, effort: spec.effort, base,
+      ...(notes ? { notes, notes_hint: "Suggested by the consulted model. Save with notes --add what later work in this repository should know." } : {}),
       ...(changes.length ? { main_changes: changes, main_changes_hint: "The main checkout changed during the consultation. Check that the changes come from you or the user." } : {}) } };
   } finally {
     unregister();

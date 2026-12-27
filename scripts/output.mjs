@@ -124,6 +124,12 @@ export const MESSAGES = {
   worktree_removed: "The run worktree was already removed.",
   discard_required: "The worktree has a diff that was neither delivered nor refused. Nothing was removed.",
   branch_unmerged: "The branch has commits that are not in HEAD. Nothing was removed.",
+  // Notes
+  notes_disabled: "The config turns the notes board off (notes: false).",
+  notes_unreadable: "The notes board is damaged.",
+  note_not_found: "No such note on the board.",
+  note_refused: "The note cannot be saved: it has a secret or cites a hidden test.",
+  note_exists: "The board already has this note.",
   // Environment
   not_a_repository: "The path is not a git repository.",
   git_failed: "A git command failed.",
