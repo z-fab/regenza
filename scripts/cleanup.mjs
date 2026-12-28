@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { dropStaging, lost, settleDelivery } from "./delivery.mjs";
+import { dropStaging, lost, settleDelivery, unfaithful } from "./delivery.mjs";
 import { gitEnv, gitOk, MAX_BUFFER, repoTop, runGit } from "./git.mjs";
 import { worktreeGitProblem } from "./guard.mjs";
 import { deliveryProblem, legacyInplace, runningState, stopRun } from "./lifecycle.mjs";
@@ -84,6 +84,41 @@ function filledSubmodules(run, blobs) {
 
 const named = (files) => `${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}`;
 
+// Work the diff of the worktree does not show.
+function hiddenWork(run, blobs) {
+  const staged = stagedOnly(run, blobs);
+  if (staged.length) return { state: "staged_changes", safe_to_clean: false, reason: `The worktree index has content that is not on disk: ${named(staged)}.` };
+  const filled = filledSubmodules(run, blobs);
+  if (filled.length) return { state: "submodule_content", safe_to_clean: false, reason: `The worktree has submodules or nested repositories with files, and Regenza does not check for work in them: ${named(filled)}.` };
+  return null;
+}
+
+const contentOf = (blobs) => Object.fromEntries(Object.entries(blobs).map(([file, item]) => [file, item.startsWith("000000") ? null : item]));
+
+// A diff that deliver did not apply. Someone may have applied it by hand: with every file in the main checkout
+// or in a commit, the worktree has nothing to lose. If not, the reason says what only it has.
+function undeliveredState(top, run) {
+  const dirty = (reason) => ({ state: "dirty", safe_to_clean: false, reason });
+  const problem = worktreeGitProblem(run);
+  if (problem) return dirty(`The worktree has an undelivered diff. ${problem}`);
+  const { blobs } = computeDiffHash(run);
+  // An adjustment started from local changes of the user: they have to be somewhere else too.
+  const since = run.follows ? run.follows.head : run.base_sha;
+  const content = { ...run.follows?.base, ...contentOf(blobs) };
+  const missing = lost(top, content, since);
+  const hidden = hiddenWork(run, blobs);
+  if (missing.length) {
+    const total = Object.keys(content).length;
+    return dirty(`The worktree has an undelivered diff. ${total - missing.length} of ${total} files are already in the main checkout or in a commit. Only in the worktree: ${named(missing)}.${hidden ? ` ${hidden.reason}` : ""}`);
+  }
+  if (hidden) return hidden;
+  // The comparison sees what git stores, and a clean filter may drop part of the file on disk.
+  const own = contentOf(blobs);
+  const filtered = unfaithful(run.worktree, own, Object.fromEntries(Object.keys(own).map((file) => [file, null])));
+  if (filtered.length) return dirty(`The worktree has an undelivered diff. A git filter drops part of ${named(filtered)}, so Regenza cannot tell if that part is somewhere else.`);
+  return { state: "applied", safe_to_clean: true, reason: "Not delivered by deliver, but all of its content is in the main checkout or in a commit." };
+}
+
 // Finished run: delivered by deliver or refused in finish, with the worktree still at the delivered or
 // refused diff and its .git at the base. It has no work to lose if its index holds nothing else and, when
 // delivered, if the delivered content still is in the main checkout or in a commit.
@@ -92,13 +127,11 @@ function settledState(top, run) {
   if ((!delivered && run.verdict?.accepted !== false) || worktreeGitProblem(run)) return null;
   const { diff_hash, blobs } = computeDiffHash(run);
   if (diff_hash !== (delivered ? run.delivered?.diff_hash : run.verdict.diff_hash)) return null;
-  const staged = stagedOnly(run, blobs);
-  if (staged.length) return { state: "staged_changes", safe_to_clean: false, reason: `The worktree index has content that is not on disk: ${named(staged)}.` };
-  const filled = filledSubmodules(run, blobs);
-  if (filled.length) return { state: "submodule_content", safe_to_clean: false, reason: `The worktree has submodules or nested repositories with files, and Regenza does not check for work in them: ${named(filled)}.` };
+  const hidden = hiddenWork(run, blobs);
+  if (hidden) return hidden;
   if (!delivered) return { state: "refused", safe_to_clean: true, reason: "Refused in finish; the worktree has not changed since." };
   // Runs delivered by an older version did not record the content: the diff of the worktree gives it.
-  const content = run.delivered.after || Object.fromEntries(Object.entries(blobs).map(([file, item]) => [file, item.startsWith("000000") ? null : item]));
+  const content = run.delivered.after || contentOf(blobs);
   const left = lost(top, content, run.delivered.head || run.base_sha);
   // An adjustment that started from this very content and was delivered replaced it on purpose.
   const later = left.length ? runsFor(top).filter((item) => item.delivered && item.follows?.chain.includes(run.id)) : [];
@@ -150,7 +183,7 @@ export function classifyCleanup(top, run) {
       return { ...base, state: "untrusted", safe_to_clean: false, branch_exists: branchExists, reason: "Worktree untrusted or corrupted; inspect it before discarding." };
     }
     if (dirty) {
-      return { ...base, state: "dirty", safe_to_clean: false, branch_exists: branchExists, reason: "The worktree has an undelivered diff." };
+      return { ...base, branch_exists: branchExists, ...undeliveredState(top, run) };
     }
     const wtHead = worktreeGit(run, ["rev-parse", "HEAD"]).trim();
     let wtSymRef = null;
@@ -259,7 +292,7 @@ export function staleWorktreesSummary(top) {
       needs_confirmation,
       ...(orphans.length ? { orphans_count: orphans.length } : {}),
       next_action: safe_to_clean.length
-        ? next("cleanup --merged --yes", "Removes the delivered, refused, integrated or empty worktrees; no need to ask. Ask the user about the others.")
+        ? next("cleanup --merged --yes", "Removes the worktrees with nothing to lose: delivered, applied by hand, refused, integrated or empty; no need to ask. Ask the user about the others.")
         : next("cleanup --list", "Shows the old worktrees and branches. Ask the user before discarding."),
     };
   } catch {
@@ -310,7 +343,7 @@ export function removeRunWorktree(top, run, { discard = false, deleteBranch = fa
     }
     // With --discard it goes even if the executor broke its .git; otherwise git still checks it is clean.
     if (discard) removeWorktreeDir(top, run.worktree);
-    else runGit(top, ["worktree", "remove", run.worktree, ...(["delivered", "refused"].includes(item.state) ? ["--force"] : [])]);
+    else runGit(top, ["worktree", "remove", run.worktree, ...(["delivered", "refused", "applied"].includes(item.state) ? ["--force"] : [])]);
   } else {
     pruneWorktreeMetadata(top, run.worktree);
   }
@@ -332,7 +365,7 @@ export function cleanup(opts) {
       ? "Confirm with the user before discarding unmerged worktrees or orphans."
       : safe_to_clean.length ? undefined : "No worktree waiting for cleanup.";
     return { code: 0, body: { message, repo, worktrees, safe_to_clean, needs_confirmation, orphans,
-      ...(safe_to_clean.length ? { next_action: next("cleanup --merged --yes", "Removes the delivered, refused, integrated or empty worktrees.") } : {}) } };
+      ...(safe_to_clean.length ? { next_action: next("cleanup --merged --yes", "Removes the worktrees with nothing to lose: delivered, applied by hand, refused, integrated or empty.") } : {}) } };
   }
   if (opts.yes !== true) fail("invalid_arguments", "cleanup requires --yes.", { flag: "--yes" });
   if (opts.merged === true) for (const run of runsFor(repo).filter((item) => item.delivering)) settleDelivery(repo, run.id);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5.0 — 2026-12-27
+
+### Added
+- `cleanup` recognizes changes that were applied by hand. When all the content of a run is in the main checkout or in a commit, its state is `applied`, and `cleanup --merged --yes` removes it.
+- For a run with an undelivered diff, `cleanup` says how many files are already in the main checkout or in a commit, and names the ones that are only in the worktree.
+
+### Changed
+- `wait` on a run that is with a Claude subagent is not an error any more. It returns at once, with the next step.
+
 ## 2.4.2 — 2026-12-27
 
 ### Fixed

@@ -21,10 +21,12 @@ export async function waitRun(opts) {
   return poll(opts, () => {
     settle(repo, opts.run);
     const job = readJob(repo, opts.run);
-    if (!job) {
-      const run = readRun(repo, opts.run);
-      return stopRun("run_not_supervised", nextAction(run), run);
+    const run = !job || fs.existsSync(runPath(repo, opts.run)) ? readRun(repo, opts.run) : null;
+    // Nothing failed, and only the coordinator knows when its subagent ends. A finished job is of an earlier attempt.
+    if (run?.status === "handoff" && run.verdict?.accepted !== false && !jobActive(job)) {
+      return { code: 0, body: { message: "The run is with a Claude subagent, and Regenza does not see when it ends.", run, next_action: nextAction(run) } };
     }
+    if (!job) return stopRun("run_not_supervised", nextAction(run), run);
     return job.state === "finished" ? job.result : null;
   }, () => ({ run: opts.run, status: "running", activity: status({ repo, run: opts.run }).body.activity,
     next_action: [step.wait(opts.run, "Keeps waiting."), next(`cancel --run ${opts.run}`, "Stops the run and keeps the diff.")] }));

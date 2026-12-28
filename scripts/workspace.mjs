@@ -322,7 +322,7 @@ export function computeDiffHash(run, { withPatch = false, withSize = false } = {
     const raw = worktreeGit(run, ["diff", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev", base], { env }).split("\0");
     // Mode and blob of each path at the end of the diff: shows what changed between two computations.
     const paths = [];
-    const blobs = {};
+    const blobs = Object.create(null); // A file can be called __proto__.
     const submodules = [];
     for (let i = 0; i + 1 < raw.length; i += 2) {
       if (!raw[i].startsWith(":")) continue;

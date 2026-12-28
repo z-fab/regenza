@@ -1988,9 +1988,22 @@ test("a Claude run inside Claude Code stays in handoff with its own prompt, and 
   assert(run(["status", "--repo", repo, "--run", "hand"]).body.run.status === "handoff", "status");
   const merged = run(["cleanup", "--repo", repo, "--merged", "--yes"]);
   assert(fs.existsSync(wt) && merged.body.skipped.some((item) => item.id === "hand" && item.state === "handoff"), JSON.stringify(merged.body));
+  const waited = run(["wait", "--repo", repo, "--run", "hand"]);
+  assert(waited.status === 0 && !waited.body.error && /subagent/.test(waited.body.message) && waited.body.run.status === "handoff" && waited.body.next_action.command === command(repo, "verify", "--run hand"), JSON.stringify(waited.body));
+  // The subagent may still be at work, so content already in the main checkout does not free the worktree.
   fs.writeFileSync(path.join(wt, "from-claude.txt"), "ok\n");
+  fs.writeFileSync(path.join(repo, "from-claude.txt"), "ok\n");
+  assert(run(["cleanup", "--repo", repo, "--merged", "--yes"]).body.cleaned.length === 0 && fs.existsSync(wt), "handoff kept");
+  fs.rmSync(path.join(repo, "from-claude.txt"));
   const verified = run(["verify", "--repo", repo, "--run", "hand"]);
   assert(verified.status === 0 && verified.body.run.status === "verified", JSON.stringify(verified.body).slice(0, 600));
+
+  // Refused before the subagent worked: there is nothing to wait for.
+  const other = run(["plan", "--repo", repo, "--task", task(repo, { id: "hand-two", executor: "claude", model: "sonnet" })], { CLAUDECODE: "1" });
+  run(["run", "--repo", repo, "--approved", other.body.plan_id], { CLAUDECODE: "1" });
+  strict.equal(decide(["--repo", repo, "--run", "hand-two", "--accepted", "no"]).status, 0);
+  const refused = run(["wait", "--repo", repo, "--run", "hand-two"]);
+  assert(refused.status === 8 && refused.body.error === "run_not_supervised", JSON.stringify(refused.body));
 });
 
 test("guard: a commit made inside the worktree moves HEAD off the base and blocks verify, review and acceptance", () => {
@@ -3586,6 +3599,86 @@ test("the automatic cleanup keeps a delivered worktree whose content is no longe
   strict.equal(stateOf("dls-a").state, "delivered");
   git(repo, ["checkout", "-q", "main"]);
   strict.deepEqual(cli(["cleanup", "--repo", repo, "--merged", "--yes"]).body.cleaned.map((item) => item.id), ["dls-a"]);
+});
+
+test("cleanup removes a run applied by hand only when all of its content is somewhere else, and names what is not", () => {
+  const repo = makeRepo("by-hand");
+  commitFiles(repo, { "a.txt": "a\n", "gone.txt": "x\n" });
+  const item = (id) => cli(["cleanup", "--repo", repo, "--list"]).body.worktrees.find((entry) => entry.id === id);
+  const make = (id) => {
+    const wt = deliverable(repo, id, { "a.txt": "changed\n", "new.txt": "new\n" }, { allowed_paths: ["a.txt", "new.txt", "gone.txt"], allow_dirty_base: true }, { accept: false });
+    fs.rmSync(path.join(wt, "gone.txt"));
+    return wt;
+  };
+  const wt = make("bhd-a");
+  const nothing = item("bhd-a");
+  assert(nothing.state === "dirty" && !nothing.safe_to_clean && /0 of 3 .*a\.txt, gone\.txt, new\.txt/.test(nothing.reason), JSON.stringify(nothing));
+  fs.writeFileSync(path.join(repo, "a.txt"), "changed\n");
+  fs.writeFileSync(path.join(repo, "new.txt"), "adapted\n");
+  const part = item("bhd-a");
+  assert(part.state === "dirty" && /1 of 3 .*Only in the worktree: gone\.txt, new\.txt\./.test(part.reason), JSON.stringify(part));
+  assert(cli(["cleanup", "--repo", repo, "--merged", "--yes"]).body.cleaned.length === 0 && fs.existsSync(wt));
+  const refused = cli(["cleanup", "--repo", repo, "--run", "bhd-a", "--yes"]).body;
+  assert(refused.error === "discard_required" && refused.state === "dirty" && refused.message.includes("new.txt"), JSON.stringify(refused));
+  fs.writeFileSync(path.join(repo, "new.txt"), "new\n");
+  fs.rmSync(path.join(repo, "gone.txt"));
+  const before = porcelain(repo);
+  strict.equal(item("bhd-a").state, "applied");
+  strict.equal(cli(["cleanup", "--repo", repo, "--merged", "--yes"]).body.cleaned[0].state, "applied");
+  assert(!fs.existsSync(wt) && porcelain(repo) === before, porcelain(repo));
+
+  // Committed and changed again later: still nothing to lose.
+  git(repo, ["checkout", "-q", "--", "."]);
+  fs.rmSync(path.join(repo, "new.txt"));
+  const second = make("bhd-b");
+  commitFiles(repo, { "a.txt": "changed\n", "new.txt": "new\n" });
+  git(repo, ["rm", "-q", "gone.txt"]);
+  git(repo, ["commit", "-q", "-m", "gone"]);
+  commitFiles(repo, { "a.txt": "newer\n" }, "later");
+  strict.equal(item("bhd-b").state, "applied");
+
+  // What the diff does not show keeps the worktree.
+  fs.writeFileSync(path.join(second, "a.txt"), "only staged\n");
+  git(second, ["add", "a.txt"]);
+  fs.writeFileSync(path.join(second, "a.txt"), "changed\n");
+  strict.equal(item("bhd-b").state, "staged_changes");
+  // The reason has both what is not applied and what is only staged.
+  fs.writeFileSync(path.join(second, "new.txt"), "other\n");
+  assert(/Only in the worktree: new\.txt\. .*index.*a\.txt/.test(item("bhd-b").reason), item("bhd-b").reason);
+  fs.writeFileSync(path.join(second, "new.txt"), "new\n");
+  git(second, ["add", "a.txt"]);
+  git(second, ["init", "-q", "nested"]);
+  fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "nested/\n");
+  strict.equal(item("bhd-b").state, "submodule_content");
+  fs.rmSync(path.join(second, "nested"), { recursive: true });
+  strict.equal(item("bhd-b").state, "applied");
+  git(second, ["commit", "-q", "-m", "inside"]);
+  assert(!item("bhd-b").safe_to_clean, JSON.stringify(item("bhd-b")));
+});
+
+test("cleanup keeps a run applied by hand when git hides part of its content", () => {
+  const repo = makeRepo("by-hand-filter");
+  git(repo, ["config", "filter.strip.clean", "grep -v ^output || true"]);
+  commitFiles(repo, { ".gitattributes": "*.nb filter=strip\n", "a.nb": "one\n" });
+  const state = () => cli(["cleanup", "--repo", repo, "--list"]).body.worktrees[0];
+  const wt = deliverable(repo, "bhf-a", { "a.nb": "two\noutput only here\n" }, {}, { accept: false });
+  fs.writeFileSync(path.join(repo, "a.nb"), "two\n");
+  assert(state().state === "dirty" && /filter drops part of a\.nb/.test(state().reason), JSON.stringify(state()));
+  fs.writeFileSync(path.join(wt, "a.nb"), "two\n");
+  strict.equal(state().state, "applied");
+  fs.writeFileSync(path.join(wt, "__proto__"), "mine\n");
+  assert(state().state === "dirty" && /Only in the worktree: __proto__\./.test(state().reason), JSON.stringify(state()));
+});
+
+test("an adjustment applied by hand stays while the local changes it started from are nowhere else", () => {
+  const repo = firstDelivery("by-hand-follow", { "src/a.txt": "a2\n", "src/b.txt": "b\n" });
+  adjust(repo, "two", "one", { "src/b.txt": "b2\n" });
+  const state = () => cli(["cleanup", "--repo", repo, "--list"]).body.worktrees.find((item) => item.id === "two");
+  strict.equal(state().state, "dirty");
+  fs.writeFileSync(path.join(repo, "src/b.txt"), "b2\n");
+  strict.equal(state().state, "applied");
+  git(repo, ["checkout", "--", "src/a.txt"]);
+  assert(state().state === "dirty" && /1 of 2 files .*src\/a\.txt/.test(state().reason), JSON.stringify(state()));
 });
 
 test("the automatic cleanup keeps a refused worktree with content only in its index", () => {

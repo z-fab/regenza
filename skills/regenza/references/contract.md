@@ -130,7 +130,7 @@ Final `status` of a run:
 | `timeout`, `limited`, `needs_auth`, `unavailable` | Why the executor stopped. |
 | `cancelled`, `interrupted` | You cancelled it, or the supervisor died. |
 | `guard_failed` | See the guard below. |
-| `handoff` | Waiting for a Claude Code subagent, with no supervisor. |
+| `handoff` | Waiting for a Claude Code subagent, with no supervisor. `wait` returns at once, with the next step. |
 | `delivered`, `cleaned` | Applied to the main checkout; worktree removed. |
 
 `termination` keeps how the executor stopped.
@@ -166,4 +166,4 @@ If a check fails, nothing is applied: `deliver_conflict` (the patch does not app
 
 ## Cleanup
 
-`cleanup --merged --yes`, and `cleanup --run <id> --yes` without `--discard`, only remove a worktree with nothing to lose. A delivered one counts only while the delivered content is in the main checkout or in a commit; otherwise its state is `delivery_lost`. An adjustment without a diff counts only while the local changes it started from are still there; otherwise it is `base_lost`. Content that is only in the worktree's index gives `staged_changes`, a submodule or nested repository with files gives `submodule_content` (Regenza does not look for work inside it), and a commit on a detached HEAD gives `unmerged`. These need `--discard`, with the user's ok.
+`cleanup --merged --yes`, and `cleanup --run <id> --yes` without `--discard`, only remove a worktree with nothing to lose. A delivered one counts only while the delivered content is in the main checkout or in a commit; otherwise its state is `delivery_lost`. One that `deliver` did not apply, with all of its content there, was applied by hand: its state is `applied`, and it goes too. If something is missing, its state is `dirty`, and `reason` says how many files are already there and names the ones that are only in the worktree. The comparison is exact: a file that changed after it was applied counts as missing. A file that a git filter shortens keeps the worktree too. An adjustment without a diff counts only while the local changes it started from are still there; otherwise it is `base_lost`. Content that is only in the worktree's index gives `staged_changes`, a submodule or nested repository with files gives `submodule_content` (Regenza does not look for work inside it), and a commit on a detached HEAD gives `unmerged`. These need `--discard`, with the user's ok.
