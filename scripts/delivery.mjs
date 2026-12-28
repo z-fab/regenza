@@ -209,17 +209,18 @@ export const rawContent = (top, files) => Object.fromEntries(files.map((file) =>
 const written = (before, after) => Object.keys(after).filter((file) => after[file] !== before[file]);
 
 // Files the delivery replaces whose content on disk git would not give back: a clean filter drops part of it
-// (the output of a notebook, for example). Line endings do not count.
-export function unfaithful(top, before, after) {
+// (the output of a notebook, for example). Line endings do not count. In a worktree of a run, `gitIn` has to
+// be worktreeGit: git would otherwise follow a .git that the executor can replace.
+export function unfaithful(top, before, after, gitIn = (args, options) => git(top, args, options)) {
   const files = written(before, after).filter((file) => before[file]?.startsWith("100"));
   const plain = (data) => data.toString("latin1").replaceAll("\r\n", "\n");
   const found = [];
   for (let i = 0; i < files.length; i += 500) {
     const part = files.slice(i, i + 500);
-    const blobs = git(top, ["hash-object", "--no-filters", "--", ...part]).trim().split("\n");
+    const blobs = gitIn(["hash-object", "--no-filters", "--", ...part]).trim().split("\n");
     found.push(...part.filter((file, n) => {
       const blob = before[file].split(" ")[1];
-      return blobs[n] !== blob && plain(git(top, ["cat-file", "--filters", `--path=${file}`, blob], { encoding: "buffer" })) !== plain(fs.readFileSync(path.join(top, file)));
+      return blobs[n] !== blob && plain(gitIn(["cat-file", "--filters", `--path=${file}`, blob], { encoding: "buffer" })) !== plain(fs.readFileSync(path.join(top, file)));
     }));
   }
   return found;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 — 2026-12-27
+
+### Fixed
+- In 2.5.0, the check of git filters in `cleanup` let git find the repository from the worktree. An executor still alive could replace the `.git` there at that moment. It now always uses the git directory recorded when the worktree was made.
+
 ## 2.5.0 — 2026-12-27
 
 ### Added

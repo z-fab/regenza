@@ -114,7 +114,7 @@ function undeliveredState(top, run) {
   if (hidden) return hidden;
   // The comparison sees what git stores, and a clean filter may drop part of the file on disk.
   const own = contentOf(blobs);
-  const filtered = unfaithful(run.worktree, own, Object.fromEntries(Object.keys(own).map((file) => [file, null])));
+  const filtered = unfaithful(run.worktree, own, Object.fromEntries(Object.keys(own).map((file) => [file, null])), (args, options) => worktreeGit(run, args, options));
   if (filtered.length) return dirty(`The worktree has an undelivered diff. A git filter drops part of ${named(filtered)}, so Regenza cannot tell if that part is somewhere else.`);
   return { state: "applied", safe_to_clean: true, reason: "Not delivered by deliver, but all of its content is in the main checkout or in a commit." };
 }
