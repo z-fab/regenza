@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regenza: your agent conducts, others write the code</title>
+<meta name="description" content="Regenza is a free plugin that lets your coding agent delegate work to Claude Code, Codex, Cursor and Antigravity. You approve the plan, and only work that passed the checks comes back to you.">
+<link rel="canonical" href="https://regenza.fabz.at/">
+<link rel="icon" href="media/icon-regenza.svg" type="image/svg+xml">
+<link rel="preload" href="media/onest.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#101012">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://regenza.fabz.at/">
+<meta property="og:title" content="Regenza: your agent conducts, others write the code">
+<meta property="og:description" content="Your agent delegates to other agents. Only work that passed the checks comes back to you.">
+<meta property="og:image" content="https://regenza.fabz.at/media/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two tasks as a score, from the plan to the review">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+<script defer src="script.js"></script>
+</head>
+<body>
+<header class="top wrap">
+  <a class="brand" href="#top"><svg class="mark" viewBox="25 27 116 108" aria-hidden="true"><path fill-rule="evenodd" d="M25 92A43 43 0 1 0 111 92A43 43 0 1 0 25 92ZM46 89A25 25 0 1 0 96 89A25 25 0 1 0 46 89Z" fill="#A892E0"/><circle cx="79" cy="81" r="11.5" fill="#A892E0"/><circle cx="117" cy="43" r="16" fill="#A892E0"/><circle cx="131" cy="83" r="9.5" fill="#A892E0"/></svg> Regenza</a>
+  <nav><a href="#checks">Checks</a><a href="#review">Review</a><a href="#opinions">Opinions</a><a href="#questions">Questions</a><a href="https://github.com/z-fab/regenza">GitHub</a></nav>
+  <a class="btn small" href="#install">Install</a>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="wrap">
+  <h1>Your agent conducts. <span>Others write the code.</span></h1>
+  <div class="under">
+    <p class="lead">Regenza is a free plugin that lets the agent you use delegate work to other agents. You approve the plan, and only work that passed the checks comes back to you.</p>
+    <div><div class="actions"><a class="btn" href="#install">Install Regenza</a><a class="link" href="https://github.com/z-fab/regenza">View on GitHub</a></div>
+    <p class="agents">For Claude Code, Codex, Cursor and Antigravity</p></div>
+  </div>
+  </div>
+  <div class="wrap wide">
+  <div class="score" role="group" aria-label="Two tasks, from the plan to your review">
+    <ul class="names" aria-hidden="true"><li class="r-you"><b>You</b> </li><li class="r-claude"><b>Claude Code</b> conducts</li><li class="r-codex"><b>Codex</b> writes</li><li class="r-cursor"><b>Cursor</b> writes</li><li class="r-agy"><b>Antigravity</b> reviews</li></ul>
+    <ol class="events">
+      <li class="work r-claude" style="--s:0;--e:14"><b>Claude Code</b><span>Writes the plan</span></li>
+      <li class="you r-you" style="--s:14;--e:25"><b>You</b><span>Approve</span></li>
+      <li class="work r-codex" style="--s:25;--e:41"><b>Codex</b><span>Fixes the last page</span></li>
+      <li class="work r-cursor" style="--s:25;--e:46"><b>Cursor</b><span>Adds the empty list</span></li>
+      <li class="bad r-codex" style="--s:41;--e:52"><b>Codex</b><span>1 test failed</span></li>
+      <li class="good r-cursor" style="--s:46;--e:54"><b>Cursor</b><span>Passed</span></li>
+      <li class="work r-codex" style="--s:52;--e:61"><b>Codex</b><span>Tries again</span></li>
+      <li class="read r-agy" style="--s:54;--e:65"><b>Antigravity</b><span>Reads the diff</span></li>
+      <li class="good r-codex" style="--s:61;--e:69"><b>Codex</b><span>Passed</span></li>
+      <li class="read r-agy" style="--s:69;--e:80"><b>Antigravity</b><span>Reads the diff</span></li>
+      <li class="work r-claude" style="--s:80;--e:90"><b>Claude Code</b><span>Delivers</span></li>
+      <li class="you r-you" style="--s:90;--e:100"><b>You</b><span>Review</span></li>
+      <li class="now" aria-hidden="true"></li>
+    </ol>
+  </div>
+  <button class="again" type="button" hidden>Play again</button>
+  </div>
+</section>
+
+<section id="checks" class="checks wrap">
+  <h2>“Done” means that the checks passed.</h2>
+  <div class="stage">
+    <div class="float claim"><blockquote>Fixed. All the tests pass.</blockquote><p>Codex</p></div>
+    <div class="float window"><p class="bar">What Regenza ran</p><pre><code>$ node --test tests/pagination.test.js
+<em>✓</em> 8 passed
+
+$ node --test tests/last-page.test.js
+<strong>✗</strong> the last page repeats the first item</code></pre></div>
+    <div class="float verdict"><b>Not accepted</b><p>Codex gets the failure and tries again.</p></div>
+  </div>
+  <p class="after">Regenza runs the commands of the plan by itself, in a sandbox. It does not take the word of the agent.</p>
+</section>
+
+<section id="review" class="review">
+  <div class="wrap">
+    <div class="intro"><h2>Tests that the agent cannot see</h2>
+    <p>Your agent writes tests before the work starts. Some of them stay hidden, so the code has to solve the problem and not only the test.</p></div>
+    <div class="sides">
+      <div><h3>What Codex sees</h3><ul class="tests"><li><code>tests/pagination.test.js</code><span>Can read, cannot change</span></li></ul></div>
+      <div><h3>What Regenza runs</h3><ul class="tests"><li><code>tests/pagination.test.js</code></li><li class="hid"><code>tests/last-page.test.js</code><span>Hidden</span></li><li class="hid"><code>tests/empty-list.test.js</code><span>Hidden</span></li></ul></div>
+    </div>
+    <div class="second">
+      <div><h3>Then another model reads the change</h3><p>Your agent checks each finding in the code. A real problem becomes a new test, and the work goes back.</p></div>
+      <div class="finding"><p class="by"><b>Cursor</b> reviewed the change of Codex</p><p class="what">The button Next still works on the last page.</p><p class="turn"><b>Confirmed.</b> It is now a test, and Codex has to pass it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="opinions" class="opinions wrap">
+  <div class="lede"><h2>Ask more than one model.</h2>
+  <p>For a hard choice, hear up to three models from different companies. They do not see the answers of each other, and nobody touches your code.</p></div>
+  <p class="question">Pages or endless scrolling in the list of payments?</p>
+  <ul class="answers">
+    <li><b>Codex</b><strong>Pages</strong><p>People come back to look for one payment. A page has an address, so they can find it again.</p></li>
+    <li><b>Cursor</b><strong>Pages</strong><p>The list has a total for each month, and scrolling would hide it.</p></li>
+    <li><b>Antigravity</b><strong>Scrolling</strong><p>On the phone, most people only look at the last few days.</p></li>
+  </ul>
+  <div class="sum"><b>Your agent sums it up</b><p>Two prefer pages, because people look for an old payment. The other point is only about the phone. I would use pages, and show the last seven days first. Do you agree?</p></div>
+</section>
+
+<section id="asks" class="asks wrap">
+  <h2>You only have to ask.</h2>
+  <dl>
+    <div><dt>Delegate the pagination fix to Codex.</dt><dd>One agent does the task in a folder of its own. You choose who writes and who reviews: Regenza never picks for you.</dd></div>
+    <div><dt>Do these three at the same time.</dt><dd>Independent tasks run side by side. You hear before if two of them touch the same files.</dd></div>
+    <div><dt>Let three models try it, and show me the best.</dt><dd>The same task, done three times. You see which ones passed and choose. It costs two to three times the usage.</dd></div>
+    <div><dt>Now make the button smaller.</dt><dd>The adjustment starts from your files as they are, with your own edits.</dd></div>
+  </dl>
+</section>
+
+<section class="yours wrap">
+  <div><h2>It never commits, merges, pushes or deploys.</h2>
+  <p>Each agent works in a separate copy of your repository. What was accepted arrives in your files as a change that is not committed, for you to read first.</p></div>
+  <pre class="term"><code>$ git status --short
+<strong> M</strong> src/pagination/pages.js
+<strong> M</strong> src/orders/list.js
+<strong>??</strong> tests/last-page.test.js
+<strong>??</strong> tests/empty-list.test.js</code></pre>
+</section>
+
+<section id="install" class="install wrap">
+  <h2>Install Regenza</h2>
+  <div class="box">
+    <div class="tabs" role="tablist" aria-label="Your agent" hidden><button role="tab" id="t-claude" aria-controls="p-claude">Claude Code</button><button role="tab" id="t-codex" aria-controls="p-codex">Codex</button><button role="tab" id="t-cursor" aria-controls="p-cursor">Cursor</button><button role="tab" id="t-agy" aria-controls="p-agy">Antigravity</button></div>
+    <div class="panel" id="p-claude" aria-labelledby="t-claude"><h3>Claude Code</h3><pre><code>claude plugin marketplace add z-fab/regenza
+claude plugin install regenza@regenza --scope user</code></pre><button class="copy" type="button" hidden>Copy</button></div>
+    <div class="panel" id="p-codex" aria-labelledby="t-codex"><h3>Codex</h3><pre><code>codex plugin marketplace add z-fab/regenza
+codex plugin add regenza@regenza</code></pre><button class="copy" type="button" hidden>Copy</button></div>
+    <div class="panel" id="p-cursor" aria-labelledby="t-cursor"><h3>Cursor</h3><pre><code>agent plugin marketplace add https://github.com/z-fab/regenza</code></pre><p>Then install it from the plugins screen.</p><button class="copy" type="button" hidden>Copy</button></div>
+    <div class="panel" id="p-agy" aria-labelledby="t-agy"><h3>Antigravity</h3><pre><code>git clone https://github.com/z-fab/regenza
+agy plugin install ./regenza</code></pre><button class="copy" type="button" hidden>Copy</button></div>
+  </div>
+  <p class="then">Then ask your agent: <q>Delegate this fix to Codex and check the tests.</q></p>
+  <p class="needs">You need Git, Node.js 22 or later, and at least one of the four agents, signed in. It runs on macOS and Linux. On Windows, use WSL 2.</p>
+</section>
+
+<section id="questions" class="questions wrap">
+  <h2>Questions</h2>
+  <div>
+    <details><summary>Where does my code go?</summary><p>To the providers of the agents you choose, with your own accounts. The checks run on your computer, with no network.</p></details>
+    <details><summary>What does it cost?</summary><p>Regenza is free. The agents use the plans and accounts you already have, and it never picks a model or a provider by itself.</p></details>
+    <details><summary>I only have one agent. Is it useful?</summary><p>Yes. The review can come from another model of the same agent, and Regenza records how independent it was.</p></details>
+    <details><summary>What if I close the session?</summary><p>The work continues in the background. A new attempt starts from what failed, not from zero.</p></details>
+    <details><summary>Is it safe to let agents run alone?</summary><p>Each one works in a separate copy, and the checks run in a sandbox. The sandbox does not block every read of your disk, so use it with projects and commands you trust. How well a hidden test stays hidden also depends on the sandbox of each agent.</p></details>
+    <details><summary>Does it work on Windows?</summary><p>Yes, inside WSL 2. Regenza runs the checks in a sandbox of macOS or Linux, and Windows has no equivalent that it can use. Install Regenza, your agents, Git and Node.js inside WSL.</p></details>
+  </div>
+</section>
+
+<section id="family" class="family wrap wide">
+  <div class="intro"><h2>Meet the family</h2>
+  <p>Three plugins for the agent you already use, from the first idea to code that was checked. Each one works alone. Together they cover the whole way.</p></div>
+  <ul>
+    <li><img src="media/icon-decizo.svg" alt="" width="104" height="104"><h3>Decizo</h3><strong>Decide what to build</strong><p>Your ideas, decisions and plans on a board. You always know what is being made and what waits for you.</p><a class="get" href="https://decizo.fabz.at" aria-label="Get Decizo">Get</a></li>
+    <li><img src="media/icon-muza.svg" alt="" width="104" height="104"><h3>Muza</h3><strong>Design how it looks</strong><p>Your screens and your Design System on a canvas. You comment, compare and approve.</p><a class="get" href="https://muza.fabz.at" aria-label="Get Muza">Get</a></li>
+    <li><img src="media/icon-regenza.svg" alt="" width="104" height="104"><h3>Regenza</h3><strong>Delegate the coding</strong><p>Other models write the code and Regenza runs the checks. Only work that passes reaches you, ready to review.</p><a class="get" href="#install" aria-label="Install Regenza">Install</a></li>
+  </ul>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>Regenza is made by <a href="https://github.com/z-fab">Fabricio Zillig</a>. MIT license.</p>
+  <p><a href="https://github.com/z-fab/regenza">github.com/z-fab/regenza</a></p>
+</footer>
+</body>
+</html>
