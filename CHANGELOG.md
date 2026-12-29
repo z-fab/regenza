@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.3 — 2026-12-29
+
+### Changed
+- A new README, with a run from the plan to the delivery. It says that on Windows Regenza is for WSL 2. Nothing changes in how the plugin works.
+
 ## 2.5.2 — 2026-12-28
 
 ### Changed

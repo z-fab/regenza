@@ -1,27 +1,72 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg">
-    <img src="assets/mark-light.svg" alt="Regenza: one eye that follows two dots" width="140">
+    <img src="assets/mark-light.svg" alt="Regenza: one eye that follows two dots" width="112">
   </picture>
 </p>
 
-# Regenza
+<h1 align="center">Regenza</h1>
 
-[![CI](https://github.com/z-fab/regenza/actions/workflows/ci.yml/badge.svg)](https://github.com/z-fab/regenza/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-7E66BE)](LICENSE) ![Node.js 22+](https://img.shields.io/badge/node-22%2B-7E66BE)
+<p align="center"><strong>Your agent conducts. Others write the code.</strong><br>
+You approve the plan, and only work that passed the checks comes back to you, ready to review.</p>
 
-**Your coding agent conducts. Other agents play. You approve the plan. Only verified work reaches your checkout, uncommitted, for you to review.**
+<p align="center">
+  <a href="https://regenza.fabz.at">Website</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#an-example">Example</a> ·
+  <a href="#what-it-does-not-protect-against">Limits</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-Regenza (from *reger*, Portuguese for conducting) is a plugin that lets the agent you already use delegate work to Claude Code, Codex, Cursor or Antigravity. Each task runs in its own git worktree, has to pass the checks you agreed on, and lands in your checkout as an uncommitted patch.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/score-dark.gif">
+    <img src="assets/score-light.gif" alt="Two tasks as a score: Claude Code writes the plan, you approve it, Codex and Cursor write, one test fails and Codex tries again, Antigravity reads the changes and the result is delivered for your review" width="900">
+  </picture>
+</p>
 
-You only talk to your agent, in your language:
+<p align="center"><a href="https://github.com/z-fab/regenza/actions/workflows/ci.yml"><img src="https://github.com/z-fab/regenza/actions/workflows/ci.yml/badge.svg" alt="CI"></a></p>
+
+Regenza is a free plugin that lets the agent you already use delegate work to Claude Code, Codex, Cursor or Antigravity. Each task runs in a separate copy of your repository, has to pass the checks you agreed on, and lands in your checkout as a change that is not committed.
+
+## Install
+
+### What you need
+
+- Node.js 22 or later, and Git.
+- At least one of the four agents, signed in. One is enough: reviews and questions can use another model of the same agent.
+- macOS or Linux. The checks run in a sandbox, `sandbox-exec` (part of macOS) or `bwrap` (install `bubblewrap` on Linux).
+- **On Windows, use WSL 2**, with Regenza, your agents, Git, Node.js and `bubblewrap` installed inside it. Windows has no sandbox that Regenza can use, and without one it accepts nothing. The tests run on Linux, but nobody has checked WSL itself.
+
+Models and costs depend on your accounts. **Your code is sent to the providers you choose.**
+
+**Claude Code**
+
+```bash
+claude plugin marketplace add z-fab/regenza
+claude plugin install regenza@regenza --scope user
+```
+
+**Codex**
+
+```bash
+codex plugin marketplace add z-fab/regenza
+codex plugin add regenza@regenza
+```
+
+**Cursor:** run `agent plugin marketplace add https://github.com/z-fab/regenza`, then install it from the plugins screen.
+
+**Antigravity:** clone the repository and run `agy plugin install <clone-folder>`.
+
+The first time, the agent asks which harnesses you want to use, what must never be called and your defaults, and saves the answers in `~/.config/regenza/config.json`.
+
+Then ask your agent, in your language:
 
 > *"Delegate the pagination fix to Codex and check the tests."*
 >
 > *"Have another model review that change before you deliver it."*
 >
 > *"Ask two models which of these designs they would pick."*
-
-[Install](#install) · [How it works](#how-it-works) · [What you can do](#what-you-can-do) · [Example](#an-example) · [Limits](#what-it-does-not-protect-against) · [Documentation](#documentation)
 
 ## Why use it
 
@@ -30,36 +75,6 @@ You only talk to your agent, in your language:
 - **A second pair of eyes.** Another model reviews the diff, and has to when the change has logic or risk. Your agent checks each finding, and a confirmed defect becomes a failing test before it is fixed.
 - **You choose who does what.** Regenza never picks a model or provider on its own.
 - **Closing the session does not lose the work.** Runs continue in the background, and a retry starts from what failed.
-
-## Requirements
-
-- Node.js 22 or later, and Git.
-- At least one CLI, logged in: Claude Code, Codex, Cursor or Antigravity.
-- macOS or Linux. The acceptance criteria run in `sandbox-exec` (part of macOS) or `bwrap` (install it on Linux). Windows has neither, so it is not supported; WSL 2 should work as Linux, but it is not tested.
-
-One harness is enough: reviews and questions can use another model of the same CLI. Models and costs depend on your accounts. Your code is sent to the providers you choose.
-
-## Install
-
-Claude Code:
-
-```bash
-claude plugin marketplace add z-fab/regenza
-claude plugin install regenza@regenza --scope user
-```
-
-Codex:
-
-```bash
-codex plugin marketplace add z-fab/regenza
-codex plugin add regenza@regenza
-```
-
-Cursor: run `agent plugin marketplace add https://github.com/z-fab/regenza`, then install it from the plugins screen.
-
-Antigravity: clone the repository and run `agy plugin install <clone-folder>`.
-
-The first time, the agent asks which harnesses you want to use, what must never be called and your defaults, and saves the answers in `~/.config/regenza/config.json`.
 
 ## How it works
 

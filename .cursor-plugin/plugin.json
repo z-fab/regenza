@@ -1,11 +1,20 @@
 {
   "name": "regenza",
-  "version": "2.5.2",
+  "version": "2.5.3",
   "license": "MIT",
   "description": "Delegates coding tasks to Claude, Codex, Cursor and Antigravity in isolated worktrees, verifies the result and delivers it uncommitted for your review.",
   "author": {
     "name": "Fabricio Zillig"
   },
+  "homepage": "https://regenza.fabz.at",
+  "repository": "https://github.com/z-fab/regenza",
+  "keywords": [
+    "delegation",
+    "code-review",
+    "multi-agent",
+    "testing",
+    "worktree"
+  ],
   "skills": "./skills/",
   "logo": "assets/icon.svg"
 }
