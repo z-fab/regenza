@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.2 — 2026-12-28
+
+### Changed
+- A new icon, simple enough to read at 16 px: one eye that follows two dots.
+
 ## 2.5.1 — 2026-12-27
 
 ### Fixed

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg">
-    <img src="assets/mark-light.svg" alt="Regenza: an orrery, one large sphere holding four smaller ones on its arms" width="140">
+    <img src="assets/mark-light.svg" alt="Regenza: one eye that follows two dots" width="140">
   </picture>
 </p>
 
