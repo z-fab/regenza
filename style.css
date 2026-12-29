@@ -60,7 +60,7 @@ details p { max-width: 62ch; padding: 0 40px 24px 0; color: var(--soft); }
 .needs { margin-top: 6px; color: var(--soft); font-size: 15px; }
 
 .family { margin-top: clamp(104px, 12vw, 176px); padding: clamp(48px, 6vw, 88px) clamp(20px, 4vw, 64px); border: 1px solid var(--line); border-radius: 28px; background: var(--up); }
-.family ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px clamp(28px, 4vw, 64px); margin: clamp(48px, 5vw, 72px) 0 0; padding: 0; list-style: none; text-align: center; }
+.family ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 56px clamp(24px, 2.6vw, 40px); margin: clamp(48px, 5vw, 72px) 0 0; padding: 0; list-style: none; text-align: center; }
 .family li { display: flex; flex-direction: column; align-items: center; }
 .family li img { border-radius: 24px; box-shadow: 0 0 0 1px #37373d, 0 18px 40px rgb(0 0 0 / .45); transition: transform .25s cubic-bezier(.2,0,0,1); }
 .family li:hover img { transform: translateY(-6px); }
@@ -68,11 +68,15 @@ details p { max-width: 62ch; padding: 0 40px 24px 0; color: var(--soft); }
 .family strong { margin-top: 4px; font-weight: 500; }
 .family li p { max-width: 32ch; margin: 12px 0 24px; color: var(--soft); font-size: 16px; text-wrap: pretty; }
 .get { display: inline-flex; align-items: center; justify-content: center; min-width: 96px; min-height: 44px; margin-top: auto; padding: 0 22px; border-radius: 22px; background: #323238; font-weight: 600; font-size: 16px; text-decoration: none; transition: background .15s, color .15s; }
+.soon { display: inline-flex; align-items: center; min-height: 44px; margin-top: auto; color: var(--soft); font-weight: 500; font-size: 16px; }
 .get:hover { background: var(--ink); color: #101012; }
 
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; margin-top: 72px; padding: 32px 0 56px; border-top: 1px solid var(--line); color: var(--soft); font-size: 15px; }
 footer a { color: var(--ink); }
 
+@media (max-width: 1080px) {
+  .family ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 820px) {
   .top { gap: 20px; }
   .top nav a:not(:last-child) { display: none; }
